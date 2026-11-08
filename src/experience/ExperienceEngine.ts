@@ -6,6 +6,7 @@ import { RealityB } from './RealityB';
 import { Compositor } from './Compositor';
 import { FluidSimulation } from '../fluid/FluidSimulation';
 import { createStudioEnvironmentMap } from './environments';
+import { ProductMotionController } from './ProductMotionController';
 import type { ExperienceConfig, ExperienceTelemetry, TextureTier } from './types';
 
 export class ExperienceEngine {
@@ -35,7 +36,8 @@ export class ExperienceEngine {
   private animationFrameId: number | null = null;
   private isDestroyed: boolean = false;
   public isReady: boolean = false;
-  private canRotationY: number = 0.38;
+  // Shared Motion Controller enforcing identical product transforms across both realities
+  public motionController: ProductMotionController;
 
   // Telemetry tracking
   public latestTelemetry: ExperienceTelemetry | null = null;
@@ -45,9 +47,6 @@ export class ExperienceEngine {
   private fpsAccumulator: number = 0;
   private loadTimeMs: number = 0;
   private canTriangles: number = 0;
-
-  // Constant real-world angular velocity (~27.5 deg/sec)
-  private readonly ROTATION_SPEED_RAD_PER_SEC: number = 0.48;
 
   // Narrowest Deterministic Shadow Synchronization State
   private shadowNeedsUpdate: boolean = true;
@@ -62,6 +61,10 @@ export class ExperienceEngine {
     if (initialConfig) {
       this.config = { ...this.config, ...initialConfig };
     }
+
+    this.motionController = new ProductMotionController({
+      autoRotate: this.config.autoRotate,
+    });
 
     (window as unknown as { THREE: typeof THREE }).THREE = THREE;
 
@@ -195,11 +198,8 @@ export class ExperienceEngine {
       );
 
       // Deterministic Shadow & Pipeline Initialization:
-      // 1. Sync initial product transforms across both realities
-      this.realityA.canMesh.position.set(0.0, 0.05, 0.0);
-      this.realityB.canMesh.position.set(0.0, 0.05, 0.0);
-      this.realityA.canMesh.rotation.set(0.06, this.canRotationY, -0.19);
-      this.realityB.canMesh.rotation.set(0.06, this.canRotationY, -0.19);
+      // 1. Sync initial product transforms across both realities via shared motion controller
+      this.motionController.applyTransforms(this.realityA.canMesh, this.realityB.canMesh);
 
       // 2. Synchronously update world matrices across the entire scene graph
       this.camera.updateMatrixWorld(true);
@@ -257,6 +257,10 @@ export class ExperienceEngine {
 
     if (newConfig.exposure !== undefined) {
       this.renderer.toneMappingExposure = newConfig.exposure;
+    }
+
+    if (newConfig.autoRotate !== undefined) {
+      this.motionController.setAutoRotate(newConfig.autoRotate);
     }
 
     if (newConfig.textureTier !== undefined && newConfig.textureTier !== oldTier) {
@@ -334,14 +338,12 @@ export class ExperienceEngine {
       // Delta in seconds, clamped to avoid jumps if browser tab was backgrounded or delayed
       const deltaSec = Math.min(Math.max(delta * 0.001, 0.0), 0.1);
 
-      // Auto-Rotation uses constant real-world angular velocity decoupled from frame rate
-      // Guarantees identical 0.48 rad/sec (~27.5 deg/sec) at 60, 70, 90, 100, or 144 FPS
+      // Shared Motion Controller: updates product floating, tilt, and continuous rotation
+      // Guarantees identical product transforms across both realities and delta-time invariance across 60, 120, 144 Hz
       let transformChanged = false;
-      if (this.config.autoRotate && this.realityA && this.realityB) {
-        this.canRotationY += this.ROTATION_SPEED_RAD_PER_SEC * deltaSec;
-        this.realityA.canMesh.rotation.y = this.canRotationY;
-        this.realityB.canMesh.rotation.y = this.canRotationY;
-        transformChanged = true;
+      if (this.realityA && this.realityB) {
+        transformChanged = this.motionController.update(deltaSec);
+        this.motionController.applyTransforms(this.realityA.canMesh, this.realityB.canMesh);
       }
 
       const controlsMoved = this.controls.update();
