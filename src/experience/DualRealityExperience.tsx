@@ -128,12 +128,18 @@ export function DualRealityExperience({
       }
     };
 
+    (window as unknown as {
+      __INJECT_FLUID_SPLAT__: (x: number, y: number, dx: number, dy: number, color?: THREE.Color, radius?: number) => void;
+      __GET_TRANSITION_STATE__: () => unknown;
+    }).__GET_TRANSITION_STATE__ = () => engine.getTransitionState();
+
     return () => {
       engine.dispose();
       engineRef.current = null;
       delete (window as unknown as { __DUAL_REALITY_ENGINE__?: unknown }).__DUAL_REALITY_ENGINE__;
       delete (window as unknown as { __SET_EXPERIENCE_STATE__?: unknown }).__SET_EXPERIENCE_STATE__;
       delete (window as unknown as { __INJECT_FLUID_SPLAT__?: unknown }).__INJECT_FLUID_SPLAT__;
+      delete (window as unknown as { __GET_TRANSITION_STATE__?: unknown }).__GET_TRANSITION_STATE__;
     };
   }, []);
 
@@ -242,6 +248,14 @@ export function DualRealityExperience({
               </span>
             </div>
           </>
+        )}
+        {telemetry.transition && (
+          <div className="telemetry-row">
+            <span>Transition:</span>
+            <span className="telemetry-val" style={{ color: '#ff4d4d', fontWeight: 600 }}>
+              {telemetry.transition.phase} ({(telemetry.transition.coverage * 100).toFixed(0)}%)
+            </span>
+          </div>
         )}
         <div className="telemetry-row">
           <span>Total VRAM:</span>

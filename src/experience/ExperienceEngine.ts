@@ -7,7 +7,8 @@ import { Compositor } from './Compositor';
 import { FluidSimulation } from '../fluid/FluidSimulation';
 import { createStudioEnvironmentMap } from './environments';
 import { ProductMotionController } from './ProductMotionController';
-import type { ExperienceConfig, ExperienceTelemetry, TextureTier } from './types';
+import { TransitionChoreographer } from './TransitionChoreographer';
+import type { ExperienceConfig, ExperienceTelemetry, TextureTier, TransitionState } from './types';
 
 export class ExperienceEngine {
   public container: HTMLElement;
@@ -38,6 +39,8 @@ export class ExperienceEngine {
   public isReady: boolean = false;
   // Shared Motion Controller enforcing identical product transforms across both realities
   public motionController: ProductMotionController;
+  // Deterministic Transition Choreographer managing reveal state & hysteresis
+  public transitionChoreographer: TransitionChoreographer;
 
   // Telemetry tracking
   public latestTelemetry: ExperienceTelemetry | null = null;
@@ -65,6 +68,8 @@ export class ExperienceEngine {
     this.motionController = new ProductMotionController({
       autoRotate: this.config.autoRotate,
     });
+
+    this.transitionChoreographer = new TransitionChoreographer();
 
     (window as unknown as { THREE: typeof THREE }).THREE = THREE;
 
@@ -116,6 +121,9 @@ export class ExperienceEngine {
       height,
       this.config.fluidConfig
     );
+    this.fluidSimulation.setOnSplatCallback((x, y, radius, density) => {
+      this.transitionChoreographer.recordSplat(x, y, radius, density);
+    });
 
     // 6. Compositor Pass with Hardware MSAA (samples capped at capabilities.maxSamples)
     this.compositor = new Compositor(width, height, dpr, this.renderer.capabilities.maxSamples);
@@ -334,6 +342,18 @@ export class ExperienceEngine {
     this.shadowNeedsUpdate = true;
   }
 
+  public getTransitionState(): TransitionState {
+    return this.transitionChoreographer.getState();
+  }
+
+  public onTransitionChange(callback: (state: TransitionState) => void): () => void {
+    return this.transitionChoreographer.onTransitionChange(callback);
+  }
+
+  public resetTransition(): void {
+    this.transitionChoreographer.reset();
+  }
+
   private handleResize = (): void => {
     if (this.isDestroyed || !this.container) return;
     this.cachedContainerRect = this.container.getBoundingClientRect();
@@ -398,6 +418,12 @@ export class ExperienceEngine {
       if (this.fluidSimulation && currentMode !== 'reality-a' && currentMode !== 'reality-b') {
         this.fluidSimulation.step(Math.min(delta * 0.001, 0.033));
       }
+
+      // Update deterministic transition choreography state and hysteresis
+      this.transitionChoreographer.update(
+        deltaSec,
+        this.fluidSimulation?.getConfig().densityDissipation ?? 0.97
+      );
 
       if (this.isReady && this.realityA && this.realityB && this.compositor) {
         // Reset renderer calls count for per-frame metric tracking
@@ -490,6 +516,7 @@ export class ExperienceEngine {
             renderTargetResolution: `${rtWidth} × ${rtHeight}`,
             loadTimeMs: this.loadTimeMs,
             fluid: fluidTele,
+            transition: this.transitionChoreographer.getState(),
           };
 
           if (this.onTelemetryUpdate) {
@@ -540,6 +567,8 @@ export class ExperienceEngine {
       this.compositor.dispose();
       this.compositor = null;
     }
+
+    this.transitionChoreographer.dispose();
 
     if (this.envTextureA) {
       this.envTextureA.dispose();

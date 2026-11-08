@@ -19,6 +19,29 @@ export type CompositorMode =
 
 export type TextureTier = '4k' | '2k' | '1k';
 
+export type TransitionPhase =
+  | 'ORIGINAL_DOMINANT'
+  | 'REVEALING'
+  | 'DIET_DOMINANT'
+  | 'RETURNING';
+
+export interface TransitionState {
+  phase: TransitionPhase;
+  coverage: number; // 0.0 to 1.0 (fraction of viewport revealing Reality B)
+  dominantReality: 'classic' | 'diet';
+  isTransitioning: boolean; // true if coverage is actively changing
+  coverageVelocity: number; // dCoverage/dt per second
+}
+
+export interface TransitionConfig {
+  originalThreshold: number; // Exit threshold from ORIGINAL_DOMINANT (0.10)
+  originalReturnThreshold: number; // Entry threshold into ORIGINAL_DOMINANT (0.06)
+  dietThreshold: number; // Entry threshold into DIET_DOMINANT (0.25)
+  dietExitThreshold: number; // Exit threshold from DIET_DOMINANT (0.18)
+  velocityDeadband: number; // Minimum dC/dt for active directional change (0.010)
+  debounceTimeMs: number; // Minimum residence time before toggling direction (150ms)
+}
+
 export interface CompositorConfig {
   densityThreshold: number; // Density threshold to trigger reveal (0.01 to 0.6)
   densityFeather: number; // Transition smoothness (0.02 to 0.5)
@@ -55,6 +78,7 @@ export interface ExperienceTelemetry {
   renderTargetResolution: string;
   loadTimeMs: number;
   fluid?: FluidTelemetry;
+  transition?: TransitionState;
 }
 
 export type { FluidConfig, FluidDebugMode, FluidTelemetry };

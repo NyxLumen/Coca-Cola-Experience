@@ -74,6 +74,7 @@ export class FluidSimulation {
   private idleTime: number = 0;
   private pointerHasMoved: boolean = false;
   private isDestroyed: boolean = false;
+  private onSplatCallback?: (x: number, y: number, radius: number, density: number) => void;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -256,6 +257,11 @@ export class FluidSimulation {
         color: this.config.splatDensity,
         radius: this.config.splatRadius * 1.8,
       });
+
+      if (this.onSplatCallback) {
+        this.onSplatCallback(x1, y1, this.config.splatRadius * 1.5, 0.4);
+        this.onSplatCallback(x2, y2, this.config.splatRadius * 1.8, 0.3);
+      }
     }
 
     // 2. Process Pointer & Splat Queue
@@ -329,6 +335,10 @@ export class FluidSimulation {
     this.density.swap();
   }
 
+  public setOnSplatCallback(cb?: (x: number, y: number, radius: number, density: number) => void): void {
+    this.onSplatCallback = cb;
+  }
+
   public addSplat(
     x: number,
     y: number,
@@ -339,6 +349,11 @@ export class FluidSimulation {
   ): void {
     const clampedX = Math.max(0.0, Math.min(1.0, x));
     const clampedY = Math.max(0.0, Math.min(1.0, y));
+    const splatRad = radius || this.config.splatRadius;
+
+    if (this.onSplatCallback) {
+      this.onSplatCallback(clampedX, clampedY, splatRad, 1.0);
+    }
 
     // Cap splat queue length at 8 items to prevent GPU pass spikes on high-refresh/high-polling devices
     if (this.splatQueue.length >= 8) {
@@ -356,7 +371,7 @@ export class FluidSimulation {
       dx,
       dy,
       color: color || this.config.splatDensity,
-      radius: radius || this.config.splatRadius,
+      radius: splatRad,
     });
   }
 
@@ -591,6 +606,7 @@ export class FluidSimulation {
 
   public dispose(): void {
     this.isDestroyed = true;
+    this.onSplatCallback = undefined;
     this.velocity.dispose();
     this.density.dispose();
     this.pressure.dispose();
