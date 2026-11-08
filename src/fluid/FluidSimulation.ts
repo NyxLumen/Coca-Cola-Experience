@@ -72,6 +72,7 @@ export class FluidSimulation {
 
   // Idle state
   private idleTime: number = 0;
+  private pointerHasMoved: boolean = false;
   private isDestroyed: boolean = false;
 
   constructor(
@@ -336,9 +337,22 @@ export class FluidSimulation {
     color?: THREE.Color,
     radius?: number
   ): void {
+    const clampedX = Math.max(0.0, Math.min(1.0, x));
+    const clampedY = Math.max(0.0, Math.min(1.0, y));
+
+    // Cap splat queue length at 8 items to prevent GPU pass spikes on high-refresh/high-polling devices
+    if (this.splatQueue.length >= 8) {
+      const last = this.splatQueue[this.splatQueue.length - 1];
+      last.x = clampedX;
+      last.y = clampedY;
+      last.dx = (last.dx + dx) * 0.75;
+      last.dy = (last.dy + dy) * 0.75;
+      return;
+    }
+
     this.splatQueue.push({
-      x: Math.max(0.0, Math.min(1.0, x)),
-      y: Math.max(0.0, Math.min(1.0, y)),
+      x: clampedX,
+      y: clampedY,
       dx,
       dy,
       color: color || this.config.splatDensity,
@@ -346,15 +360,67 @@ export class FluidSimulation {
     });
   }
 
+  public onPointerEnter(normX: number, normY: number): void {
+    const clampedX = Math.max(0.0, Math.min(1.0, normX));
+    const clampedY = Math.max(0.0, Math.min(1.0, normY));
+    this.pointer.x = clampedX;
+    this.pointer.y = clampedY;
+    this.pointer.prevX = clampedX;
+    this.pointer.prevY = clampedY;
+    this.pointer.deltaX = 0;
+    this.pointer.deltaY = 0;
+    this.pointer.speed = 0;
+    this.pointer.isMoving = false;
+    this.pointerHasMoved = false;
+  }
+
+  public onPointerLeave(): void {
+    this.pointer.isDown = false;
+    this.pointer.isMoving = false;
+    this.pointerHasMoved = false;
+    this.pointer.deltaX = 0;
+    this.pointer.deltaY = 0;
+    this.pointer.speed = 0;
+  }
+
   public onPointerMove(normX: number, normY: number): void {
-    const dx = normX - this.pointer.x;
-    const dy = normY - this.pointer.y;
+    const clampedX = Math.max(0.0, Math.min(1.0, normX));
+    const clampedY = Math.max(0.0, Math.min(1.0, normY));
+
+    if (!this.pointerHasMoved) {
+      this.pointer.x = clampedX;
+      this.pointer.y = clampedY;
+      this.pointer.prevX = clampedX;
+      this.pointer.prevY = clampedY;
+      this.pointer.deltaX = 0;
+      this.pointer.deltaY = 0;
+      this.pointer.speed = 0;
+      this.pointer.isMoving = false;
+      this.pointerHasMoved = true;
+      return;
+    }
+
+    const dx = clampedX - this.pointer.x;
+    const dy = clampedY - this.pointer.y;
     const distSq = dx * dx + dy * dy;
+
+    // Teleport / Re-entry suppression: jumps > 20% viewport are non-physical cross-screen re-entries
+    if (distSq > 0.04) {
+      this.pointer.prevX = clampedX;
+      this.pointer.prevY = clampedY;
+      this.pointer.x = clampedX;
+      this.pointer.y = clampedY;
+      this.pointer.deltaX = 0;
+      this.pointer.deltaY = 0;
+      this.pointer.speed = 0;
+      this.pointer.isMoving = false;
+      return;
+    }
 
     this.pointer.prevX = this.pointer.x;
     this.pointer.prevY = this.pointer.y;
-    this.pointer.x = normX;
-    this.pointer.y = normY;
+    this.pointer.x = clampedX;
+    this.pointer.y = clampedY;
     this.pointer.deltaX = dx;
     this.pointer.deltaY = dy;
     this.pointer.speed = Math.sqrt(distSq);
@@ -362,29 +428,45 @@ export class FluidSimulation {
     // Noise threshold: ignore sub-pixel tremors
     if (distSq > 0.000004) {
       this.pointer.isMoving = true;
-      const forceMultiplier = this.config.splatForce;
+      let fx = dx * this.config.splatForce;
+      let fy = dy * this.config.splatForce;
+
+      // Soft clamp instantaneous force spike to protect solver stability during extreme flicks/reversals
+      const maxForce = this.config.splatForce * 0.12;
+      const forceMag = Math.sqrt(fx * fx + fy * fy);
+      if (forceMag > maxForce) {
+        const scale = maxForce / forceMag;
+        fx *= scale;
+        fy *= scale;
+      }
+
       this.addSplat(
-        normX,
-        normY,
-        dx * forceMultiplier,
-        dy * forceMultiplier,
+        clampedX,
+        clampedY,
+        fx,
+        fy,
         this.config.splatDensity,
         this.config.splatRadius
       );
+    } else {
+      this.pointer.isMoving = false;
     }
   }
 
   public onPointerDown(normX: number, normY: number): void {
+    const clampedX = Math.max(0.0, Math.min(1.0, normX));
+    const clampedY = Math.max(0.0, Math.min(1.0, normY));
     this.pointer.isDown = true;
-    this.pointer.x = normX;
-    this.pointer.y = normY;
-    this.pointer.prevX = normX;
-    this.pointer.prevY = normY;
+    this.pointer.x = clampedX;
+    this.pointer.y = clampedY;
+    this.pointer.prevX = clampedX;
+    this.pointer.prevY = clampedY;
+    this.pointerHasMoved = true;
 
     // Burst splat on click / tap
     this.addSplat(
-      normX,
-      normY,
+      clampedX,
+      clampedY,
       (Math.random() - 0.5) * 50.0,
       (Math.random() - 0.5) * 50.0,
       this.config.splatDensity,

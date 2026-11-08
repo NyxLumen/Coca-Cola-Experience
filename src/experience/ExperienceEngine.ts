@@ -135,17 +135,35 @@ export class ExperienceEngine {
     this.initPipeline();
   }
 
+  private cachedContainerRect: DOMRect | null = null;
+
+  private getContainerRect(): DOMRect {
+    if (!this.cachedContainerRect || this.cachedContainerRect.width <= 0) {
+      this.cachedContainerRect = this.container.getBoundingClientRect();
+    }
+    return this.cachedContainerRect;
+  }
+
+  private handleScrollOrLayoutChange = (): void => {
+    if (this.isDestroyed || !this.container) return;
+    this.cachedContainerRect = this.container.getBoundingClientRect();
+  };
+
   private bindPointerEvents(): void {
     const el = this.container;
 
     el.addEventListener('pointermove', this.handlePointerMove, { passive: true });
     el.addEventListener('pointerdown', this.handlePointerDown, { passive: true });
+    el.addEventListener('pointerenter', this.handlePointerEnter, { passive: true });
+    el.addEventListener('pointerleave', this.handlePointerLeave, { passive: true });
     window.addEventListener('pointerup', this.handlePointerUp, { passive: true });
+    window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('scroll', this.handleScrollOrLayoutChange, { passive: true });
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.fluidSimulation || this.isDestroyed) return;
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.getContainerRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = (e.clientX - rect.left) / rect.width;
@@ -155,12 +173,32 @@ export class ExperienceEngine {
 
   private handlePointerDown = (e: PointerEvent): void => {
     if (!this.fluidSimulation || this.isDestroyed) return;
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.getContainerRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = 1.0 - (e.clientY - rect.top) / rect.height;
     this.fluidSimulation.onPointerDown(normX, normY);
+  };
+
+  private handlePointerEnter = (e: PointerEvent): void => {
+    if (!this.fluidSimulation || this.isDestroyed) return;
+    const rect = this.getContainerRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = 1.0 - (e.clientY - rect.top) / rect.height;
+    this.fluidSimulation.onPointerEnter(normX, normY);
+  };
+
+  private handlePointerLeave = (): void => {
+    if (!this.fluidSimulation || this.isDestroyed) return;
+    this.fluidSimulation.onPointerLeave();
+  };
+
+  private handleWindowBlur = (): void => {
+    if (!this.fluidSimulation || this.isDestroyed) return;
+    this.fluidSimulation.onPointerLeave();
   };
 
   private handlePointerUp = (): void => {
@@ -298,6 +336,7 @@ export class ExperienceEngine {
 
   private handleResize = (): void => {
     if (this.isDestroyed || !this.container) return;
+    this.cachedContainerRect = this.container.getBoundingClientRect();
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -466,10 +505,14 @@ export class ExperienceEngine {
   public dispose(): void {
     this.isDestroyed = true;
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('scroll', this.handleScrollOrLayoutChange);
+    window.removeEventListener('blur', this.handleWindowBlur);
 
     const el = this.container;
     el.removeEventListener('pointermove', this.handlePointerMove);
     el.removeEventListener('pointerdown', this.handlePointerDown);
+    el.removeEventListener('pointerenter', this.handlePointerEnter);
+    el.removeEventListener('pointerleave', this.handlePointerLeave);
     window.removeEventListener('pointerup', this.handlePointerUp);
 
     if (this.animationFrameId !== null) {
