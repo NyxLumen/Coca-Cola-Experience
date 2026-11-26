@@ -40,7 +40,7 @@ export class RealityB {
 
     // 2. Dedicated PMREM Studio Environment Reflections (Cool Silver & Neutral Softboxes)
     this.scene.environment = envTexture;
-    this.scene.environmentIntensity = 1.20;
+    this.scene.environmentIntensity = 1.35;
 
     // 3. Seamless Brushed Platinum Silver Cyclorama Infinity Cove (NOT plain white!)
     this.cyclorama = createStudioCycloramaMesh('diet');
@@ -108,7 +108,7 @@ export class RealityB {
     this.scene.add(this.stageAmbient);
 
     // Fill Light: Soft cool slate-blue fill preventing muddy darks and eliminating center trough
-    this.fillLight = new THREE.DirectionalLight(0xcfdce8, 1.3);
+    this.fillLight = new THREE.DirectionalLight(0xdce6f2, 1.65);
     this.fillLight.position.set(-1.8, 1.8, 3.0);
     this.fillLight.layers.set(0);
     this.scene.add(this.fillLight);

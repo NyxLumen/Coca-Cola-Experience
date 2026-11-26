@@ -58,6 +58,7 @@ export interface ExperienceConfig {
   organicScale: number; // Frequency of organic noise
   textureTier: TextureTier;
   autoRotate: boolean;
+  autoRotateSpeed?: number;
   exposure: number;
   fluidConfig?: Partial<FluidConfig>;
   compositorConfig?: Partial<CompositorConfig>;

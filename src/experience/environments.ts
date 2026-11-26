@@ -174,18 +174,18 @@ export function createCycloramaTexture(reality: 'classic' | 'diet'): THREE.Canva
 
       // 1. Continuous vertical tonal ramp in platinum silver and graphite
       const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
-      baseGrad.addColorStop(0.0, '#505864'); // Foreground ground graphite
-      baseGrad.addColorStop(0.35, '#6c7684'); // Smooth ground-to-cove blend
-      baseGrad.addColorStop(0.65, '#929dae'); // Core brushed platinum silver back wall
-      baseGrad.addColorStop(0.88, '#707b8c'); // Upper wall graphite
-      baseGrad.addColorStop(1.0, '#363c46'); // Deep charcoal ceiling vignette
+      baseGrad.addColorStop(0.0, '#646e7d'); // Foreground ground graphite
+      baseGrad.addColorStop(0.35, '#828d9e'); // Smooth ground-to-cove blend
+      baseGrad.addColorStop(0.65, '#aeb9c9'); // Core brushed platinum silver back wall
+      baseGrad.addColorStop(0.88, '#8591a3'); // Upper wall graphite
+      baseGrad.addColorStop(1.0, '#414854'); // Deep charcoal ceiling vignette
       ctx.fillStyle = baseGrad;
       ctx.fillRect(0, 0, size, size);
 
       // 2. Broad, soft, luminous platinum silver aura (reads 100% SILVER, zero white hotspot!)
       const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.75);
-      spotGrad.addColorStop(0.0, 'rgba(195, 205, 218, 0.35)'); // Luminous platinum silver midtone
-      spotGrad.addColorStop(0.30, 'rgba(165, 175, 188, 0.22)'); // Clean silver gradation
+      spotGrad.addColorStop(0.0, 'rgba(220, 228, 238, 0.45)'); // Luminous platinum silver midtone
+      spotGrad.addColorStop(0.30, 'rgba(186, 196, 210, 0.28)'); // Clean silver gradation
       spotGrad.addColorStop(0.60, 'rgba(125, 135, 146, 0.10)'); // Slate silver midtone
       spotGrad.addColorStop(0.85, 'rgba(85, 94, 104, 0.03)'); // Smooth edge roll
       spotGrad.addColorStop(1.0, 'rgba(42, 48, 56, 0.0)');

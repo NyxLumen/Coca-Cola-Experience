@@ -25,12 +25,15 @@ export function DualRealityExperience({
   const [organicScale, setOrganicScale] = useState<number>(4.0);
   const [textureTier, setTextureTier] = useState<TextureTier>('2k');
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
+  const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.28);
   const [exposure, setExposure] = useState<number>(1.05);
 
   // Fluid Simulation Tunable States
   const [idleEnabled, setIdleEnabled] = useState<boolean>(true);
   const [velocityDissipation, setVelocityDissipation] = useState<number>(0.985);
   const [splatForce, setSplatForce] = useState<number>(4500.0);
+  const [showHud, setShowHud] = useState<boolean>(true);
+  const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
   const [chromaticAberration, setChromaticAberration] = useState<number>(DEFAULT_COMPOSITOR_CONFIG.chromaticAberration);
@@ -64,6 +67,7 @@ export function DualRealityExperience({
     organicScale,
     textureTier,
     autoRotate,
+    autoRotateSpeed,
     exposure,
     fluidConfig: {
       idleEnabled,
@@ -184,13 +188,46 @@ export function DualRealityExperience({
     updateConfig({ fluidConfig: { idleEnabled: nextVal } });
   }, [idleEnabled, updateConfig]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      if (e.key === 'h' || e.key === 'H') {
+        setShowHud((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div className="dual-reality-container">
       {/* WebGL Canvas Mount */}
       <div ref={mountRef} className="webgl-canvas-container" />
 
-      {/* Header Bar */}
-      <header className="experience-header">
+      {/* Always-accessible HUD Toggle */}
+      <button
+        type="button"
+        className="nav-button"
+        onClick={() => setShowHud((prev) => !prev)}
+        title="Toggle HUD (H)"
+        style={{
+          position: 'fixed',
+          top: '1.15rem',
+          right: '1.25rem',
+          zIndex: 100,
+          opacity: showHud ? 1 : 0.45,
+          backdropFilter: 'blur(8px)',
+        }}
+      >
+        {showHud ? 'Hide HUD (H)' : 'Show HUD (H)'}
+      </button>
+
+      {showHud && (
+        <>
+          {/* Header Bar */}
+          <header className="experience-header">
         <div className="experience-title-group">
           <span className="brand-eyebrow">Coca-Cola Continuous Experience</span>
           <h1 className="experience-title">Clean Fluid-Driven Compositor</h1>
@@ -244,12 +281,12 @@ export function DualRealityExperience({
             <div className="telemetry-row">
               <span>Chroma Fringe:</span>
               <span className="telemetry-val fluid-stat">
-                {(chromaticAberration * 1000).toFixed(1)}m
+                {(chromaticAberration * 1000).toFixed(1)}‰
               </span>
             </div>
           </>
         )}
-        {telemetry.transition && (
+        {telemetry.transition && mode === 'fluid-composite' && (
           <div className="telemetry-row">
             <span>Transition:</span>
             <span className="telemetry-val" style={{ color: '#ff4d4d', fontWeight: 600 }}>
@@ -301,71 +338,75 @@ export function DualRealityExperience({
           </div>
         </div>
 
-        <div className="mode-selector-group">
-          <div className="mode-section-label">Phase 2C Optical & Compositor Diagnostics</div>
-          <div className="mode-selector">
-            <button
-              className={`mode-btn ${mode === 'debug-reveal-mask' ? 'active' : ''}`}
-              onClick={() => updateConfig({ mode: 'debug-reveal-mask' })}
-            >
-              Reveal Mask
-            </button>
-            <button
-              className={`mode-btn ${mode === 'debug-transition-boundary' ? 'active' : ''}`}
-              onClick={() => updateConfig({ mode: 'debug-transition-boundary' })}
-            >
-              Boundary Zone
-            </button>
-            <button
-              className={`mode-btn ${mode === 'debug-chromatic-aberration' ? 'active' : ''}`}
-              onClick={() => updateConfig({ mode: 'debug-chromatic-aberration' })}
-            >
-              Chromatic Aberration
-            </button>
-            <button
-              className={`mode-btn ${mode === 'debug-density-threshold' ? 'active' : ''}`}
-              onClick={() => updateConfig({ mode: 'debug-density-threshold' })}
-            >
-              Density Threshold
-            </button>
-          </div>
-        </div>
+        {showDiagnostics && (
+          <>
+            <div className="mode-selector-group">
+              <div className="mode-section-label">Phase 2C Optical & Compositor Diagnostics</div>
+              <div className="mode-selector">
+                <button
+                  className={`mode-btn ${mode === 'debug-reveal-mask' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'debug-reveal-mask' })}
+                >
+                  Reveal Mask
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'debug-transition-boundary' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'debug-transition-boundary' })}
+                >
+                  Boundary Zone
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'debug-chromatic-aberration' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'debug-chromatic-aberration' })}
+                >
+                  Chromatic Aberration
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'debug-density-threshold' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'debug-density-threshold' })}
+                >
+                  Density Threshold
+                </button>
+              </div>
+            </div>
 
-        <div className="mode-selector-group">
-          <div className="mode-section-label">Phase 2B Navier-Stokes Fluid Diagnostics</div>
-          <div className="mode-selector">
-            <button
-              className={`mode-btn ${mode === 'fluid-velocity-magnitude' ? 'fluid-active' : ''}`}
-              onClick={() => updateConfig({ mode: 'fluid-velocity-magnitude' })}
-            >
-              Velocity Speed
-            </button>
-            <button
-              className={`mode-btn ${mode === 'fluid-velocity' ? 'fluid-active' : ''}`}
-              onClick={() => updateConfig({ mode: 'fluid-velocity' })}
-            >
-              Velocity Vectors
-            </button>
-            <button
-              className={`mode-btn ${mode === 'fluid-density' ? 'fluid-active' : ''}`}
-              onClick={() => updateConfig({ mode: 'fluid-density' })}
-            >
-              Density Field
-            </button>
-            <button
-              className={`mode-btn ${mode === 'fluid-divergence' ? 'fluid-active' : ''}`}
-              onClick={() => updateConfig({ mode: 'fluid-divergence' })}
-            >
-              Divergence
-            </button>
-            <button
-              className={`mode-btn ${mode === 'fluid-pressure' ? 'fluid-active' : ''}`}
-              onClick={() => updateConfig({ mode: 'fluid-pressure' })}
-            >
-              Pressure
-            </button>
-          </div>
-        </div>
+            <div className="mode-selector-group">
+              <div className="mode-section-label">Phase 2B Navier-Stokes Fluid Diagnostics</div>
+              <div className="mode-selector">
+                <button
+                  className={`mode-btn ${mode === 'fluid-velocity-magnitude' ? 'fluid-active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'fluid-velocity-magnitude' })}
+                >
+                  Velocity Speed
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'fluid-velocity' ? 'fluid-active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'fluid-velocity' })}
+                >
+                  Velocity Vectors
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'fluid-density' ? 'fluid-active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'fluid-density' })}
+                >
+                  Density Field
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'fluid-divergence' ? 'fluid-active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'fluid-divergence' })}
+                >
+                  Divergence
+                </button>
+                <button
+                  className={`mode-btn ${mode === 'fluid-pressure' ? 'fluid-active' : ''}`}
+                  onClick={() => updateConfig({ mode: 'fluid-pressure' })}
+                >
+                  Pressure
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Secondary Row: Quick Actions & Toggles */}
         <div className="control-row">
@@ -382,6 +423,23 @@ export function DualRealityExperience({
             >
               {autoRotate ? 'Pause Rotation' : 'Auto-Rotate'}
             </button>
+            <div className="slider-group" style={{ marginLeft: '4px' }}>
+              <label className="slider-label">Rot Speed</label>
+              <input
+                type="range"
+                min="0.05"
+                max="2.50"
+                step="0.05"
+                value={autoRotateSpeed}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  setAutoRotateSpeed(val);
+                  updateConfig({ autoRotateSpeed: val });
+                }}
+                className="slider-input"
+              />
+              <span className="slider-val">{autoRotateSpeed.toFixed(2)}</span>
+            </div>
             <button className="action-btn" onClick={handleResetCamera}>
               Reset Camera
             </button>
@@ -395,6 +453,12 @@ export function DualRealityExperience({
               <option value="2k">2K Production</option>
               <option value="1k">1K Mobile</option>
             </select>
+            <button
+              className={`action-btn ${showDiagnostics ? 'active' : ''}`}
+              onClick={() => setShowDiagnostics((prev) => !prev)}
+            >
+              {showDiagnostics ? 'Diagnostics ▴' : 'Diagnostics ▾'}
+            </button>
           </div>
 
           {/* Contextual Sliders for Phase 2C Revised */}
@@ -449,7 +513,7 @@ export function DualRealityExperience({
                   }}
                   className="slider-input"
                 />
-                <span className="slider-val">{(chromaticAberration * 1000).toFixed(1)}m</span>
+                <span className="slider-val">{(chromaticAberration * 1000).toFixed(1)}‰</span>
               </div>
               <div className="slider-group">
                 <label className="slider-label">Inertia</label>
@@ -483,7 +547,7 @@ export function DualRealityExperience({
               />
               <span className="slider-val">{(splitPosition * 100).toFixed(0)}%</span>
             </div>
-          ) : (
+          ) : mode === 'composite' || mode === 'organic-mask' ? (
             <div className="slider-group">
               <label className="slider-label">Mix Ratio</label>
               <input
@@ -497,9 +561,11 @@ export function DualRealityExperience({
               />
               <span className="slider-val">{(mixRatio * 100).toFixed(0)}%</span>
             </div>
-          )}
+          ) : null}
         </div>
       </nav>
+        </>
+      )}
     </div>
   );
 }

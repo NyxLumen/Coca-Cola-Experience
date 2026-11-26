@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import type { CompositorConfig, CompositorMode } from './types';
 
 export const DEFAULT_COMPOSITOR_CONFIG: CompositorConfig = {
-  densityThreshold: 0.16,
-  densityFeather: 0.22,
+  densityThreshold: 0.22,
+  densityFeather: 0.045,
   chromaticAberration: 0.008,
-  boundaryNoiseStrength: 0.02,
-  boundaryNoiseScale: 6.0,
+  boundaryNoiseStrength: 0.045,
+  boundaryNoiseScale: 5.0,
 };
 
 const COMPOSITOR_VERTEX_SHADER = /* glsl */ `
@@ -108,12 +108,12 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     // Transition boundary factor (peaks at mask = 0.5, zero at 0.0 and 1.0)
     float boundary = 4.0 * baseMask * (1.0 - baseMask);
 
-    // Subtle micro-organic boundary perturbation (if enabled)
+    // Subtle micro-organic boundary perturbation (animated gooey meniscus)
     float mask = baseMask;
     if (uBoundaryNoiseStrength > 0.001) {
       vec2 noiseUv = vUv;
       noiseUv.x *= aspect;
-      float noise = fbm(noiseUv * uBoundaryNoiseScale);
+      float noise = fbm(noiseUv * uBoundaryNoiseScale + vec2(uTime * 0.22, -uTime * 0.16));
       mask = clamp(baseMask + boundary * (noise - 0.5) * uBoundaryNoiseStrength, 0.0, 1.0);
     }
 
@@ -131,8 +131,12 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     vec4 colA;
     vec4 colB;
 
-    float chromaWeight = activeBoundary * smoothstep(0.0, 30.0, speed) * uChromaticAberration;
-    vec2 disp = vec2(chromaWeight * 0.0015 / aspect, 0.0);
+    float motionFactor = 0.25 + 0.75 * smoothstep(0.0, 25.0, speed);
+    float chromaWeight = activeBoundary * motionFactor * uChromaticAberration;
+    vec2 maskGrad = vec2(dFdx(mask), dFdy(mask));
+    float gradLen = length(maskGrad);
+    vec2 fringeDir = (gradLen > 0.0001) ? (maskGrad / gradLen) : vec2(1.0, 0.0);
+    vec2 disp = fringeDir * (chromaWeight * 0.35 / vec2(aspect, 1.0));
 
     if (chromaWeight > 0.00005) {
       // Subtle localized micro-dispersion along active meniscus
@@ -248,8 +252,11 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // Mode 0: Primary Clean Fluid-Driven Transition Composite
-    // C = mix(RealityA, RealityB, RevealMask) - Seamless, No Warping, Natural Fluid Shape
-    gl_FragColor = mix(colA, colB, clamp(mask, 0.0, 1.0));
+    // C = mix(RealityA, RealityB, RevealMask) + subtle meniscus specular rim
+    vec4 composite = mix(colA, colB, clamp(mask, 0.0, 1.0));
+    float meniscusRim = activeBoundary * (0.35 + 0.65 * smoothstep(0.0, 25.0, speed)) * 0.085;
+    composite.rgb += vec3(0.92, 0.96, 1.0) * meniscusRim;
+    gl_FragColor = composite;
   }
 `;
 

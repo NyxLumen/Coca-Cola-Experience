@@ -240,6 +240,10 @@ export class ProductMotionController {
     this.autoRotate = enabled;
   }
 
+  public setAutoRotateSpeed(speed: number): void {
+    this.config.cruiseAngularVelocity = speed;
+  }
+
   public isAutoRotating(): boolean {
     return this.autoRotate;
   }

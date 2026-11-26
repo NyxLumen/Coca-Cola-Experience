@@ -20,7 +20,7 @@
   position: absolute;
   top: 1rem;
   left: 1.25rem;
-  right: 1.25rem;
+  right: 9.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -257,9 +257,9 @@
 /* Telemetry HUD Panel */
 .experience-telemetry-hud {
   position: absolute;
-  top: 1rem;
+  top: 4.5rem;
   right: 1.25rem;
-  background: rgba(12, 14, 18, 0.88);
+  background: rgba(12, 14, 18, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   padding: 0.75rem 1rem;

@@ -70,8 +70,11 @@ export class FluidSimulation {
   };
   private splatQueue: SplatQueueItem[] = [];
 
-  // Idle state
+  // Idle state (Lando-inspired curved Bezier path + trailing metaball chain)
   private idleTime: number = 0;
+  private lastCycleIndex: number = -1;
+  private idleTrail: Array<{ x: number; y: number }> = [];
+  private idleTrailColors: THREE.Color[] = Array.from({ length: 5 }, () => new THREE.Color());
   private pointerHasMoved: boolean = false;
   private isDestroyed: boolean = false;
   private onSplatCallback?: (x: number, y: number, radius: number, density: number) => void;
@@ -225,42 +228,129 @@ export class FluidSimulation {
     if (this.isDestroyed) return;
     const boundedDt = Math.min(dt, 0.033);
 
-    // 1. Idle Energy Injection
+    // 1. Idle Energy Injection (Lando-inspired Curved Bezier Sweep + Spring Trail)
     if (this.config.idleEnabled) {
       this.idleTime += boundedDt * this.config.idleSpeed;
-      // Dual counter-rotating harmonic vortices create subtle organic fluid wake
-      const t = this.idleTime;
-      const x1 = 0.5 + 0.28 * Math.cos(t * 1.1);
-      const y1 = 0.5 + 0.22 * Math.sin(t * 1.4);
-      const dx1 = -Math.sin(t * 1.1) * this.config.idleStrength;
-      const dy1 = Math.cos(t * 1.4) * this.config.idleStrength;
+      const cycleDuration = 3.1;
+      const activeRatio = 0.54;
+      const cycleIndex = Math.floor(this.idleTime / cycleDuration);
+      const cycleProgress = (this.idleTime % cycleDuration) / cycleDuration;
 
-      this.splatQueue.push({
-        x: x1,
-        y: y1,
-        dx: dx1,
-        dy: dy1,
-        color: this.config.splatDensity,
-        radius: this.config.splatRadius * 1.5,
-      });
+      // Pick side/diagonal entry angles (avoiding straight top/bottom where the tall can sits)
+      // Alternates left/right sides with golden-ratio vertical variation
+      const side = cycleIndex % 2 === 0 ? 1 : -1;
+      const verticalSpread = (((cycleIndex * 0.6180339887) % 1) * 2 - 1) * 0.85; // [-0.85, 0.85] rad (~±49°)
+      const entryAngle = (side > 0 ? 0 : Math.PI) + verticalSpread;
+      const exitAngle = entryAngle + Math.PI + (verticalSpread * -0.4);
 
-      const x2 = 0.5 + 0.25 * Math.sin(t * 0.9);
-      const y2 = 0.5 + 0.20 * Math.cos(t * 1.3);
-      const dx2 = Math.cos(t * 0.9) * (this.config.idleStrength * 0.75);
-      const dy2 = -Math.sin(t * 1.3) * (this.config.idleStrength * 0.75);
+      // Spawn well outside the can's silhouette in open studio space
+      const p0x = 0.5 + 0.43 * Math.cos(entryAngle);
+      const p0y = 0.5 + 0.42 * Math.sin(entryAngle);
+      const p3x = 0.5 + 0.43 * Math.cos(exitAngle);
+      const p3y = 0.5 + 0.42 * Math.sin(exitAngle);
 
-      this.splatQueue.push({
-        x: x2,
-        y: y2,
-        dx: dx2,
-        dy: dy2,
-        color: this.config.splatDensity,
-        radius: this.config.splatRadius * 1.8,
-      });
+      const dirX = p3x - p0x;
+      const dirY = p3y - p0y;
+      const dirLen = Math.hypot(dirX, dirY) || 1.0;
+      const perpX = -dirY / dirLen;
+      const perpY = dirX / dirLen;
+      const curveSign = ((cycleIndex >> 1) % 2 === 0) ? 1 : -1;
 
-      if (this.onSplatCallback) {
-        this.onSplatCallback(x1, y1, this.config.splatRadius * 1.5, 0.4);
-        this.onSplatCallback(x2, y2, this.config.splatRadius * 1.8, 0.3);
+      // Asymmetric S-curve control points sweeping smoothly across the can
+      const p1x = p0x + dirX * 0.33 + perpX * 0.17 * curveSign;
+      const p1y = p0y + dirY * 0.33 + perpY * 0.17 * curveSign;
+      const p2x = p0x + dirX * 0.67 - perpX * 0.13 * curveSign;
+      const p2y = p0y + dirY * 0.67 - perpY * 0.13 * curveSign;
+
+      // Pre-warm trailing chain along entry tangent on new cycle so it arrives already moving
+      const trailCount = 5;
+      if (cycleIndex !== this.lastCycleIndex) {
+        this.lastCycleIndex = cycleIndex;
+        const entryTanX = p1x - p0x;
+        const entryTanY = p1y - p0y;
+        const entryLen = Math.hypot(entryTanX, entryTanY) || 1.0;
+        const nx = entryTanX / entryLen;
+        const ny = entryTanY / entryLen;
+        this.idleTrail = [];
+        for (let i = 0; i < trailCount; i++) {
+          this.idleTrail.push({
+            x: p0x - nx * (i * 0.022),
+            y: p0y - ny * (i * 0.022),
+          });
+        }
+      }
+
+      if (cycleProgress < activeRatio) {
+        const u = cycleProgress / activeRatio;
+        const oneMinusU = 1.0 - u;
+
+        // Cubic Bezier position
+        const leadX =
+          oneMinusU * oneMinusU * oneMinusU * p0x +
+          3 * oneMinusU * oneMinusU * u * p1x +
+          3 * oneMinusU * u * u * p2x +
+          u * u * u * p3x;
+        const leadY =
+          oneMinusU * oneMinusU * oneMinusU * p0y +
+          3 * oneMinusU * oneMinusU * u * p1y +
+          3 * oneMinusU * u * u * p2y +
+          u * u * u * p3y;
+
+        // Cubic Bezier tangent velocity
+        const tanX =
+          3 * oneMinusU * oneMinusU * (p1x - p0x) +
+          6 * oneMinusU * u * (p2x - p1x) +
+          3 * u * u * (p3x - p2x);
+        const tanY =
+          3 * oneMinusU * oneMinusU * (p1y - p0y) +
+          6 * oneMinusU * u * (p2y - p1y) +
+          3 * u * u * (p3y - p2y);
+        const tanLen = Math.hypot(tanX, tanY) || 1.0;
+        const vx = (tanX / tanLen) * this.config.idleStrength * 1.5;
+        const vy = (tanY / tanLen) * this.config.idleStrength * 1.5;
+
+        // Smooth swell-in (0..22%) and taper-out (78..100%) on both radius and density
+        // so it never pops abruptly across the compositor threshold
+        const fadeInT = Math.max(0, Math.min(1, u / 0.22));
+        const fadeOutT = Math.max(0, Math.min(1, (u - 0.78) / 0.22));
+        const fadeIn = fadeInT * fadeInT * (3 - 2 * fadeInT);
+        const fadeOut = 1.0 - fadeOutT * fadeOutT * (3 - 2 * fadeOutT);
+        const envelope = fadeIn * fadeOut;
+        const radiusEnvelope = 0.25 + 0.75 * envelope;
+
+        // Update spring-lagged trail chain
+        const springFollow = 1.0 - Math.exp(-26.0 * boundedDt);
+        this.idleTrail[0].x += (leadX - this.idleTrail[0].x) * springFollow;
+        this.idleTrail[0].y += (leadY - this.idleTrail[0].y) * springFollow;
+        for (let i = 1; i < trailCount; i++) {
+          const prev = this.idleTrail[i - 1];
+          const curr = this.idleTrail[i];
+          const lag = 1.0 - Math.exp(-(22.0 - i * 2.5) * boundedDt);
+          curr.x += (prev.x - curr.x) * lag;
+          curr.y += (prev.y - curr.y) * lag;
+        }
+
+        // Inject graduated gooey blob head + trailing sub-nodes
+        const radiiScales = [1.35, 1.05, 0.80, 0.58, 0.40];
+        const densityScales = [1.0, 0.85, 0.68, 0.50, 0.35];
+        for (let i = 0; i < trailCount; i++) {
+          const node = this.idleTrail[i];
+          const nodeColor = this.idleTrailColors[i]
+            .copy(this.config.splatDensity)
+            .multiplyScalar(envelope * densityScales[i]);
+          this.splatQueue.push({
+            x: node.x,
+            y: node.y,
+            dx: vx * densityScales[i],
+            dy: vy * densityScales[i],
+            color: nodeColor,
+            radius: this.config.splatRadius * radiiScales[i] * radiusEnvelope,
+          });
+        }
+
+        if (this.onSplatCallback) {
+          this.onSplatCallback(leadX, leadY, this.config.splatRadius * 1.35 * radiusEnvelope, 0.4 * envelope);
+        }
       }
     }
 

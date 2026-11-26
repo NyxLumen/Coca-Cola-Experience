@@ -4,17 +4,17 @@ import type { FluidConfig } from './types';
 export const DEFAULT_FLUID_CONFIG: FluidConfig = {
   simResolution: 256,
   dyeResolution: 512,
-  velocityDissipation: 0.985,
-  densityDissipation: 0.978,
+  velocityDissipation: 0.982,
+  densityDissipation: 0.968,
   pressureIterations: 20,
   pressureDissipation: 0.85,
   curlStrength: 0.0,
-  splatRadius: 0.0032,
+  splatRadius: 0.0026,
   splatForce: 4500.0,
   splatDensity: new THREE.Color(1.0, 1.0, 1.0),
   idleEnabled: true,
-  idleSpeed: 0.35,
-  idleStrength: 15.0,
+  idleSpeed: 0.85,
+  idleStrength: 18.0,
 };
 
 export const FLUID_PARAM_BOUNDS = {

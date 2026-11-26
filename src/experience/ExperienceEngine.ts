@@ -309,6 +309,10 @@ export class ExperienceEngine {
       this.motionController.setAutoRotate(newConfig.autoRotate);
     }
 
+    if (newConfig.autoRotateSpeed !== undefined) {
+      this.motionController.setAutoRotateSpeed(newConfig.autoRotateSpeed);
+    }
+
     if (newConfig.textureTier !== undefined && newConfig.textureTier !== oldTier) {
       this.changeTextureTier(newConfig.textureTier);
     }
