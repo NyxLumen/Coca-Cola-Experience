@@ -51,18 +51,18 @@ export const DEFAULT_PRODUCT_MOTION_CONFIG: ProductMotionConfig = {
   accelerationRate: 2.5,
   decelerationRate: 3.0,
 
-  // Restrained liquid-air suspension floating
-  floatAmplitude: 0.016,
-  floatPeriod: 5.2,
+  // Liquid-air suspension floating
+  floatAmplitude: 0.036,
+  floatPeriod: 3.2,
   floatHarmonicRatio: 0.6180339887,
   floatHarmonicWeight: 0.15,
 
-  // Controlled micro-tilt preserving hero script presentation (< 1° deviation)
-  tiltPitchAmplitude: 0.012,
-  tiltPitchPeriod: 6.8,
+  // Micro-tilt breathing
+  tiltPitchAmplitude: 0.028,
+  tiltPitchPeriod: 4.2,
 
-  tiltRollAmplitude: 0.010,
-  tiltRollPeriod: 8.4,
+  tiltRollAmplitude: 0.024,
+  tiltRollPeriod: 5.0,
 };
 
 /**
