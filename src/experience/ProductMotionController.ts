@@ -8,6 +8,10 @@ export interface ProductMotionConfig {
 
   /** Cruise angular velocity when auto-rotation is active (rad/s, ~16.0 deg/sec) */
   cruiseAngularVelocity: number;
+  /** Minimum yaw offset from baseRotation.y (rad) on the Coca-Cola script side */
+  minSweepOffset: number;
+  /** Maximum yaw offset from baseRotation.y (rad) on the Coke/Diet side */
+  maxSweepOffset: number;
   /** Exponential acceleration rate when starting auto-rotation (1/s) */
   accelerationRate: number;
   /** Exponential deceleration rate when pausing auto-rotation (1/s) */
@@ -46,8 +50,10 @@ export const DEFAULT_PRODUCT_MOTION_CONFIG: ProductMotionConfig = {
   basePosition: new THREE.Vector3(0.0, 0.05, 0.0),
   baseRotation: new THREE.Euler(0.06, 0.38, -0.19, 'XYZ'),
 
-  // Stately ~16.0 deg/sec continuous rotation showcasing brand typography
-  cruiseAngularVelocity: 0.28,
+  // Smooth ~0.55 rad/s peak sweep (~120° arc shifted 40° left)
+  cruiseAngularVelocity: 0.55,
+  minSweepOffset: -0.94,
+  maxSweepOffset: 1.15,
   accelerationRate: 2.5,
   decelerationRate: 3.0,
 
@@ -79,6 +85,8 @@ export class ProductMotionController {
   private motionTime: number = 0.0;
   private currentRotationY: number;
   private currentAngularVelocity: number = 0.0;
+  private sweepPhase: number = 0.0;
+  private activeSpeedRatio: number = 0.0;
   private autoRotate: boolean = false;
   private idleEnabled: boolean = true;
 
@@ -98,10 +106,13 @@ export class ProductMotionController {
       ...initialConfig,
     };
 
+    this.sweepPhase = this.getInitialSweepPhase();
+
     if (initialConfig?.autoRotate !== undefined) {
       this.autoRotate = initialConfig.autoRotate;
       if (this.autoRotate) {
-        this.currentAngularVelocity = this.config.cruiseAngularVelocity;
+        this.activeSpeedRatio = 1.0;
+        this.currentAngularVelocity = this.config.cruiseAngularVelocity * Math.cos(this.sweepPhase);
       }
     }
 
@@ -134,21 +145,27 @@ export class ProductMotionController {
     if (dt > 0.0) {
       this.motionTime += dt;
 
-      // 1. Angular velocity easing (Smooth acceleration and deceleration)
-      const targetVelocity = this.autoRotate ? this.config.cruiseAngularVelocity : 0.0;
-      const rate = targetVelocity > this.currentAngularVelocity
+      // 1. Speed multiplier easing (Smooth start and pause without reversing direction)
+      const targetRatio = this.autoRotate ? 1.0 : 0.0;
+      const rate = targetRatio > this.activeSpeedRatio
         ? this.config.accelerationRate
         : this.config.decelerationRate;
 
       const blend = 1.0 - Math.exp(-rate * dt);
-      this.currentAngularVelocity += (targetVelocity - this.currentAngularVelocity) * blend;
+      this.activeSpeedRatio += (targetRatio - this.activeSpeedRatio) * blend;
 
-      if (Math.abs(targetVelocity - this.currentAngularVelocity) < 0.0001) {
-        this.currentAngularVelocity = targetVelocity;
+      if (Math.abs(targetRatio - this.activeSpeedRatio) < 0.0001) {
+        this.activeSpeedRatio = targetRatio;
       }
 
-      // 2. Continuous rotation integration
-      this.currentRotationY += this.currentAngularVelocity * dt;
+      // 2. Bounded asymmetric pendulum sweep: keeps back labels tucked away on both ends
+      const halfSweep = Math.max((this.config.maxSweepOffset - this.config.minSweepOffset) * 0.5, 0.01);
+      const centerOffset = (this.config.maxSweepOffset + this.config.minSweepOffset) * 0.5;
+      const peakVelocity = this.config.cruiseAngularVelocity * this.activeSpeedRatio;
+      this.sweepPhase += (peakVelocity / halfSweep) * dt;
+
+      this.currentRotationY = this.config.baseRotation.y + centerOffset + halfSweep * Math.sin(this.sweepPhase);
+      this.currentAngularVelocity = peakVelocity * Math.cos(this.sweepPhase);
     }
 
     return this.evaluateTransforms(dt);
@@ -265,9 +282,20 @@ export class ProductMotionController {
    * Resets yaw rotation angle to hero orientation (+0.38 rad, presenting the Spencerian script),
    * dampens angular velocity cleanly, and resets motion phase.
    */
+  private getInitialSweepPhase(): number {
+    const halfSweep = Math.max((this.config.maxSweepOffset - this.config.minSweepOffset) * 0.5, 0.01);
+    const centerOffset = (this.config.maxSweepOffset + this.config.minSweepOffset) * 0.5;
+    const ratio = Math.max(-1.0, Math.min(1.0, -centerOffset / halfSweep));
+    return Math.asin(ratio);
+  }
+
   public resetPresentation(): void {
+    this.sweepPhase = this.getInitialSweepPhase();
+    this.activeSpeedRatio = this.autoRotate ? 1.0 : 0.0;
     this.currentRotationY = this.config.baseRotation.y;
-    this.currentAngularVelocity = this.autoRotate ? this.config.cruiseAngularVelocity : 0.0;
+    this.currentAngularVelocity = this.autoRotate
+      ? this.config.cruiseAngularVelocity * Math.cos(this.sweepPhase)
+      : 0.0;
     this.motionTime = 0.0;
     this.evaluateTransforms(0.0);
   }

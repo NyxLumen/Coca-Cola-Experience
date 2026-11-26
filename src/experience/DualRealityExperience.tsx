@@ -24,8 +24,8 @@ export function DualRealityExperience({
   const [feather, setFeather] = useState<number>(0.05);
   const [organicScale, setOrganicScale] = useState<number>(4.0);
   const [textureTier, setTextureTier] = useState<TextureTier>('2k');
-  const [autoRotate, setAutoRotate] = useState<boolean>(false);
-  const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.28);
+  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.55);
   const [exposure, setExposure] = useState<number>(1.05);
 
   // Fluid Simulation Tunable States

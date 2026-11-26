@@ -30,7 +30,8 @@ export class ExperienceEngine {
     feather: 0.05,
     organicScale: 4.0,
     textureTier: '2k',
-    autoRotate: false,
+    autoRotate: true,
+    autoRotateSpeed: 0.55,
     exposure: 1.05,
   };
 
@@ -67,6 +68,9 @@ export class ExperienceEngine {
 
     this.motionController = new ProductMotionController({
       autoRotate: this.config.autoRotate,
+      ...(this.config.autoRotateSpeed !== undefined
+        ? { cruiseAngularVelocity: this.config.autoRotateSpeed }
+        : {}),
     });
 
     this.transitionChoreographer = new TransitionChoreographer();
