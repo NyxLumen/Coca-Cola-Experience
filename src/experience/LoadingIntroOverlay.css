@@ -1,0 +1,58 @@
+.loading-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: #000000;
+  pointer-events: auto;
+}
+
+.loading-intro-overlay--revealing {
+  background: transparent;
+  pointer-events: none;
+}
+
+.loading-intro-logo {
+  inline-size: clamp(7.5rem, 11.5dvw, 10.5rem);
+  block-size: auto;
+  display: block;
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+
+.loading-intro-overlay--revealing .loading-intro-logo {
+  opacity: 0;
+}
+
+.loading-intro-write-mask {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 118;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1000 1000;
+  stroke-dashoffset: 1000;
+  animation: coca-write-red-white 1.5s ease-in-out infinite;
+}
+
+@keyframes coca-write-red-white {
+  0% {
+    stroke-dashoffset: 1000;
+  }
+  44%,
+  50% {
+    stroke-dashoffset: 0;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: -1000;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-intro-write-mask {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+}

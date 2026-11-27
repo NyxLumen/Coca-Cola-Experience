@@ -40,6 +40,7 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
   uniform float uBoilRate;
   uniform float uBaseReality;
   uniform float uCycleFill;
+  uniform float uIntroBlackBase;
   uniform vec4 uRealMagicRect;
   uniform float uRealMagicRows;
   uniform vec2 uRealMagicProgress;
@@ -339,8 +340,18 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     // tRealityA / tUiClassic always hold the active Base Reality;
     // tRealityB / tUiDiet always hold the active Portal Target Reality.
     float clampedMask = clamp(mask, 0.0, 1.0);
-    vec4 composite = mix(colA, colB, clampedMask);
     float meniscusRim = activeBoundary * (0.35 + 0.65 * smoothstep(0.0, 25.0, speed)) * 0.085;
+
+    if (uIntroBlackBase > 0.5) {
+      vec4 classicWithUi = colA;
+      classicWithUi.rgb = applyDualUi(classicWithUi.rgb, 0.0);
+      vec4 introComposite = mix(vec4(0.0, 0.0, 0.0, 1.0), classicWithUi, clampedMask);
+      introComposite.rgb += vec3(0.98, 0.96, 0.96) * meniscusRim;
+      gl_FragColor = introComposite;
+      return;
+    }
+
+    vec4 composite = mix(colA, colB, clampedMask);
     composite.rgb += vec3(0.98, 0.96, 0.96) * meniscusRim;
 
     composite.rgb = applyDualUi(composite.rgb, clampedMask);
@@ -407,6 +418,7 @@ export class Compositor {
         uBoilRate: { value: 7.5 },
         uBaseReality: { value: 0.0 },
         uCycleFill: { value: 0.0 },
+        uIntroBlackBase: { value: 0.0 },
         uRealMagicRect: { value: new THREE.Vector4(0, 0, 0, 0) },
         uRealMagicRows: { value: 1.0 },
         uRealMagicProgress: { value: new THREE.Vector2(0, 0) },
@@ -460,6 +472,10 @@ export class Compositor {
 
   public setCycleFill(fill: number): void {
     this.material.uniforms.uCycleFill.value = Math.max(0.0, Math.min(1.0, fill));
+  }
+
+  public setIntroBlackBase(active: boolean): void {
+    this.material.uniforms.uIntroBlackBase.value = active ? 1.0 : 0.0;
   }
 
   public setHeroBrushSlotState(

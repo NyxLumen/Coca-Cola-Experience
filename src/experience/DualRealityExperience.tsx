@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ExperienceEngine } from './ExperienceEngine';
 import { DEFAULT_COMPOSITOR_CONFIG } from './Compositor';
 import { HeroEditorialOverlay } from './HeroEditorialOverlay';
+import { LoadingIntroOverlay } from './LoadingIntroOverlay';
 import {
   REALITY_CYCLE,
   type CompositorMode,
@@ -50,6 +51,9 @@ export function DualRealityExperience({
   const [fluidCoverage, setFluidCoverage] = useState<number>(0);
   const [baseReality, setBaseReality] = useState<RealityId>('classic');
   const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
+  const [introPhase, setIntroPhase] = useState<'loading' | 'revealing' | 'done'>(
+    debugMode ? 'done' : 'loading'
+  );
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
   const [chromaticAberration, setChromaticAberration] = useState<number>(DEFAULT_COMPOSITOR_CONFIG.chromaticAberration);
@@ -122,6 +126,29 @@ export function DualRealityExperience({
     });
     engine.setAutoCycleEnabled(!debugMode);
 
+    let introTimer: number | null = null;
+    let unsubReady = () => {};
+    let unsubIntroDone = () => {};
+
+    if (!debugMode) {
+      const mountTime = performance.now();
+      const MIN_INTRO_MS = 1400;
+      engine.setIntroBlackBase(true);
+
+      unsubIntroDone = engine.onIntroComplete(() => {
+        setIntroPhase('done');
+      });
+
+      unsubReady = engine.onReady(() => {
+        const elapsed = performance.now() - mountTime;
+        const waitMs = Math.max(0, MIN_INTRO_MS - elapsed);
+        introTimer = window.setTimeout(() => {
+          setIntroPhase('revealing');
+          engine.triggerIntroReveal();
+        }, waitMs);
+      });
+    }
+
     engineRef.current = engine;
     setEngineInstance(engine);
 
@@ -182,6 +209,9 @@ export function DualRealityExperience({
       engine.triggerCyclicTransition(target);
 
     return () => {
+      if (introTimer !== null) window.clearTimeout(introTimer);
+      unsubReady();
+      unsubIntroDone();
       unsubscribeTransition();
       unsubscribeBaseReality();
       engine.dispose();
@@ -305,6 +335,11 @@ export function DualRealityExperience({
           onSelectBeat={handleSelectBeat}
           onTryMe={handleTryMe}
         />
+      )}
+
+      {/* Pure-Black Traced Coca-Cola Loading Intro (exits via zigzag fluid brush reveal) */}
+      {!debugMode && introPhase !== 'done' && (
+        <LoadingIntroOverlay phase={introPhase} />
       )}
 
       {/* Debug Menu Toggle (Rendered strictly on debug endpoint) */}

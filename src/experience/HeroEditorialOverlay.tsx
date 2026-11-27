@@ -300,9 +300,6 @@ function HeroMirrorLayer({
               </div>
             ))}
           </div>
-          <span className="hero-counter" data-canvas-text="muted">
-            {formattedSlide}
-          </span>
         </div>
       </footer>
     </div>
@@ -841,7 +838,6 @@ export function HeroEditorialOverlay({
                   </button>
                 ))}
               </div>
-              <span className="hero-counter">{formattedSlide}</span>
             </div>
           </footer>
         </div>

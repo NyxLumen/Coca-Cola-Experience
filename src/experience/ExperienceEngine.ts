@@ -54,6 +54,7 @@ interface ZigzagTransitionState {
   prevX: number;
   prevY: number;
   edgeFillIndex: number;
+  isIntro?: boolean;
 }
 
 export class ExperienceEngine {
@@ -118,6 +119,9 @@ export class ExperienceEngine {
   private autoCycleEnabled: boolean = true;
   private cycleTimerSec: number = 0.0;
   private zigzagTransition: ZigzagTransitionState | null = null;
+  private introBlackBase: boolean = false;
+  private readyListeners: Array<() => void> = [];
+  private introCompleteListeners: Array<() => void> = [];
   private baseRealityListeners: Array<(reality: RealityId) => void> = [];
   private pendingBrushSlots: Array<{
     textures: Partial<Record<RealityId, THREE.Texture | null>>;
@@ -427,6 +431,10 @@ export class ExperienceEngine {
       this.loadTimeMs = Math.round(performance.now() - startTime);
       this.isReady = true;
       this.shadowNeedsUpdate = false;
+      for (const cb of this.readyListeners) {
+        cb();
+      }
+      this.readyListeners = [];
 
       // Start the Continuous Render Loop
       this.startLoop();
@@ -494,6 +502,7 @@ export class ExperienceEngine {
     }
     this.compositor.setHeroUiEnabled(this.pendingUiEnabled);
     this.compositor.setHeroBoilRate(this.pendingBoilRate);
+    this.compositor.setIntroBlackBase(this.introBlackBase);
     this.syncCompositorRealityTextures();
   }
 
@@ -626,6 +635,56 @@ export class ExperienceEngine {
     }
   }
 
+  public setIntroBlackBase(active: boolean): void {
+    this.introBlackBase = active;
+    this.compositor?.setIntroBlackBase(active);
+    if (active) {
+      this.fluidSimulation?.clearFields();
+      this.cycleTimerSec = 0;
+    }
+  }
+
+  public isIntroActive(): boolean {
+    return this.introBlackBase;
+  }
+
+  public onReady(callback: () => void): () => void {
+    if (this.isReady) {
+      callback();
+      return () => {};
+    }
+    this.readyListeners.push(callback);
+    return () => {
+      this.readyListeners = this.readyListeners.filter((cb) => cb !== callback);
+    };
+  }
+
+  public onIntroComplete(callback: () => void): () => void {
+    this.introCompleteListeners.push(callback);
+    return () => {
+      this.introCompleteListeners = this.introCompleteListeners.filter((cb) => cb !== callback);
+    };
+  }
+
+  public triggerIntroReveal(): boolean {
+    if (this.isDestroyed || !this.isReady || !this.introBlackBase) return false;
+    if (this.zigzagTransition) return false;
+
+    this.fluidSimulation?.clearFields();
+    this.cycleTimerSec = 0;
+    this.zigzagTransition = {
+      targetReality: 'classic',
+      elapsedSec: 0,
+      prevX: ZIGZAG_WAYPOINTS[0][0],
+      prevY: ZIGZAG_WAYPOINTS[0][1],
+      edgeFillIndex: 0,
+      isIntro: true,
+    };
+    this.syncCompositorRealityTextures();
+    this.shadowNeedsUpdate = true;
+    return true;
+  }
+
   /**
    * Launches the sweeping 3-step top-to-bottom zigzag fluid transition into the
    * next reality in the cycle (or an explicit target if specified), then atomically
@@ -668,6 +727,7 @@ export class ExperienceEngine {
     if (!this.isReady || mode !== 'fluid-composite') return;
 
     if (!this.zigzagTransition) {
+      if (this.introBlackBase) return;
       if (this.autoCycleEnabled) {
         this.cycleTimerSec += deltaSec;
         if (this.cycleTimerSec >= ZIGZAG_CYCLE_INTERVAL_SEC) {
@@ -717,6 +777,19 @@ export class ExperienceEngine {
     }
 
     if (anim.elapsedSec >= ZIGZAG_HANDOFF_SEC) {
+      if (anim.isIntro) {
+        this.introBlackBase = false;
+        this.compositor?.setIntroBlackBase(false);
+        this.zigzagTransition = null;
+        this.fluidSimulation?.clearFields();
+        this.transitionChoreographer.reset();
+        this.cycleTimerSec = 0;
+        for (const cb of this.introCompleteListeners) {
+          cb();
+        }
+        return;
+      }
+
       // Atomic handoff: 100% of screen is already covered by physical fluid of targetReality
       this.baseReality = anim.targetReality;
       this.zigzagTransition = null;
@@ -845,7 +918,11 @@ export class ExperienceEngine {
       this.updateCyclicTransition(deltaSec, currentMode);
 
       // Step GPU Fluid Simulation (hold densityDissipation = 1.0 during zigzag so trail stays static & never shrinks)
-      if (this.fluidSimulation && !isSingleRealityMode) {
+      if (
+        this.fluidSimulation &&
+        !isSingleRealityMode &&
+        !(this.introBlackBase && !this.zigzagTransition)
+      ) {
         const dissipationOverride = this.zigzagTransition ? 1.0 : undefined;
         this.fluidSimulation.step(Math.min(delta * 0.001, 0.033), dissipationOverride);
       }
