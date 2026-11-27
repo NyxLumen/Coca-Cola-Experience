@@ -5,7 +5,9 @@ import {
   createCausticGlowMesh,
   createCampaignContactShadow,
   createStudioBackgroundTexture,
+  STUDIO_FLOOR_Y,
 } from './environments';
+import { WetFloorReflector } from './WetFloorReflector';
 
 export class RealityB {
   public scene: THREE.Scene;
@@ -13,6 +15,7 @@ export class RealityB {
   public cyclorama: THREE.Mesh;
   public causticGlow: THREE.Mesh;
   public contactShadow: THREE.Mesh;
+  public wetFloor: WetFloorReflector;
   public material: THREE.MeshPhysicalMaterial;
   private bgTexture: THREE.CanvasTexture;
 
@@ -53,11 +56,17 @@ export class RealityB {
     this.causticGlow.visible = false;
     this.scene.add(this.causticGlow);
 
-    // 5. Contact Shadow disabled so floating can relies solely on clean VSM directional shadow
+    // 5. Contact Shadow disabled; glossy planar wet-floor reflection grounds the can
     this.contactShadow = createCampaignContactShadow('diet');
     this.contactShadow.layers.set(0);
     this.contactShadow.visible = false;
     this.scene.add(this.contactShadow);
+
+    this.wetFloor = new WetFloorReflector({
+      floorY: STUDIO_FLOOR_Y + 0.002,
+      isDiet: true,
+    });
+    this.scene.add(this.wetFloor);
 
     // 6. Canonical PBR Can Mesh with Identical Dynamic Hero Orientation
     this.material = createRealityBMaterial(textures);
@@ -161,6 +170,7 @@ export class RealityB {
     }
     this.causticGlow.geometry.dispose();
     (this.causticGlow.material as THREE.Material).dispose();
+    this.wetFloor.dispose();
     this.contactShadow.geometry.dispose();
     if (Array.isArray(this.contactShadow.material)) {
       this.contactShadow.material.forEach((m) => m.dispose());

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export const STUDIO_FLOOR_Y = -1.03;
+
 const CYCLORAMA_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
 
@@ -34,7 +36,7 @@ const CYCLORAMA_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 sweepTint = mix(
       vec3(0.45, 0.025, 0.040), // Warm luminous ruby highlight for Classic
-      vec3(0.18, 0.23, 0.30),   // Cool platinum silver light sweep for Diet
+      vec3(0.11, 0.12, 0.135),  // Restrained brushed-pewter studio sweep for Diet
       uIsDiet
     );
     baseCol += sweepTint * (shaftA * 0.28 + shaftB * 0.16) * wallMask;
@@ -72,7 +74,7 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
     const t = Math.min(1.0, Math.max(0.0, (1.6 - z) / 7.4));
     // Smooth power curve with zero first and second derivatives at t = 0
     const curve = Math.pow(t, 2.35);
-    pos.setY(i, -1.15 + curve * 7.6);
+    pos.setY(i, STUDIO_FLOOR_Y + curve * 7.6);
     pos.setZ(i, z - curve * 1.5);
 
     const u = (x + width * 0.5) / width;
@@ -112,6 +114,7 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
   shadowOverlay.name = `CycloramaShadowOverlay_${reality}`;
   shadowOverlay.receiveShadow = true;
   shadowOverlay.layers.set(0);
+  shadowOverlay.userData.excludeFromReflection = true;
   mesh.add(shadowOverlay);
 
   return mesh;
@@ -148,36 +151,36 @@ export function createCycloramaTexture(reality: 'classic' | 'diet'): THREE.Canva
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    const cx = size * 0.5;
-    const spotY = size * 0.36; // Luminous hotspot height behind can
+    const cx = size * 0.44;
+    const spotY = size * 0.30; // Luminous upper-left studio halo behind can shoulder
 
     if (reality === 'classic') {
       // =======================================================================
       // REALITY A: RICH, LAYERED, LUMINOUS COCA-COLA RED ENVIRONMENT
       // Calibrated to match commercial campaign visual reference:
-      // Rich saturated red tones (#C80E18 to #360004), zero wash-out, zero pink.
+      // Bright crimson upper-left studio halo rolling into deep burgundy edges.
       // =======================================================================
 
       // 1. Continuous vertical tonal ramp (seamless floor-to-wall transition)
       const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
-      baseGrad.addColorStop(0.0, '#5a0007'); // Foreground ground tone
-      baseGrad.addColorStop(0.35, '#78000a'); // Smooth ground-to-cove blend
-      baseGrad.addColorStop(0.65, '#b00412'); // Core rich red back wall
-      baseGrad.addColorStop(0.88, '#70000a'); // Upper wall
-      baseGrad.addColorStop(1.0, '#360004'); // Deep burgundy ceiling vignette
+      baseGrad.addColorStop(0.0, '#440005'); // Foreground wet-floor deep crimson
+      baseGrad.addColorStop(0.35, '#680008'); // Smooth ground-to-cove blend
+      baseGrad.addColorStop(0.65, '#a80310'); // Core rich red back wall
+      baseGrad.addColorStop(0.88, '#660008'); // Upper wall
+      baseGrad.addColorStop(1.0, '#2c0003'); // Deep burgundy ceiling vignette
       ctx.fillStyle = baseGrad;
       ctx.fillRect(0, 0, size, size);
 
-      // 2. Broad, soft, luminous backdrop glow (seamlessly distributed)
-      const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.75);
-      spotGrad.addColorStop(0.0, 'rgba(235, 18, 30, 0.45)'); // Radiant Coca-Cola red glow
-      spotGrad.addColorStop(0.30, 'rgba(205, 8, 20, 0.30)'); // Rich vibrant red
-      spotGrad.addColorStop(0.60, 'rgba(150, 0, 14, 0.15)'); // Warm crimson midtone
-      spotGrad.addColorStop(0.85, 'rgba(85, 0, 8, 0.04)'); // Gentle edge roll
-      spotGrad.addColorStop(1.0, 'rgba(35, 0, 4, 0.0)');
+      // 2. Broad, soft, luminous upper-left backdrop halo
+      const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.72);
+      spotGrad.addColorStop(0.0, 'rgba(248, 28, 38, 0.56)'); // Radiant Coca-Cola scarlet halo
+      spotGrad.addColorStop(0.28, 'rgba(210, 12, 24, 0.34)'); // Rich red mid-ramp
+      spotGrad.addColorStop(0.58, 'rgba(130, 0, 14, 0.12)'); // Smooth crimson midtone
+      spotGrad.addColorStop(0.85, 'rgba(72, 0, 6, 0.03)');
+      spotGrad.addColorStop(1.0, 'rgba(34, 0, 3, 0.0)');
       ctx.fillStyle = spotGrad;
       ctx.beginPath();
-      ctx.arc(cx, spotY, size * 0.75, 0, Math.PI * 2);
+      ctx.arc(cx, spotY, size * 0.72, 0, Math.PI * 2);
       ctx.fill();
 
       // 3. Asymmetric soft studio softbox reflection sweep (broad, subtle falloff)
@@ -225,52 +228,52 @@ export function createCycloramaTexture(reality: 'classic' | 'diet'): THREE.Canva
       // True brushed platinum silver tones (#929DAE to #363C46), zero whiteout, zero lines.
       // =======================================================================
 
-      // 1. Continuous vertical tonal ramp in platinum silver and graphite
+      // 1. Continuous vertical tonal ramp in restrained smoked pewter (so bright silver can pops!)
       const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
-      baseGrad.addColorStop(0.0, '#646e7d'); // Foreground ground graphite
-      baseGrad.addColorStop(0.35, '#828d9e'); // Smooth ground-to-cove blend
-      baseGrad.addColorStop(0.65, '#aeb9c9'); // Core brushed platinum silver back wall
-      baseGrad.addColorStop(0.88, '#8591a3'); // Upper wall graphite
-      baseGrad.addColorStop(1.0, '#414854'); // Deep charcoal ceiling vignette
+      baseGrad.addColorStop(0.0, '#2c3037'); // Foreground smoked pewter wet floor
+      baseGrad.addColorStop(0.35, '#424750'); // Smooth ground-to-cove blend
+      baseGrad.addColorStop(0.65, '#666c76'); // Mid brushed pewter back wall (keeps black ink legible without competing with chrome can)
+      baseGrad.addColorStop(0.88, '#4c525c'); // Upper wall slate
+      baseGrad.addColorStop(1.0, '#23272d'); // Deep charcoal ceiling vignette
       ctx.fillStyle = baseGrad;
       ctx.fillRect(0, 0, size, size);
 
-      // 2. Broad, soft, luminous platinum silver aura (reads 100% SILVER, zero white hotspot!)
-      const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.75);
-      spotGrad.addColorStop(0.0, 'rgba(220, 228, 238, 0.45)'); // Luminous platinum silver midtone
-      spotGrad.addColorStop(0.30, 'rgba(186, 196, 210, 0.28)'); // Clean silver gradation
-      spotGrad.addColorStop(0.60, 'rgba(125, 135, 146, 0.10)'); // Slate silver midtone
-      spotGrad.addColorStop(0.85, 'rgba(85, 94, 104, 0.03)'); // Smooth edge roll
-      spotGrad.addColorStop(1.0, 'rgba(42, 48, 56, 0.0)');
+      // 2. Broad, soft, restrained upper-left platinum aura (no bright whitewash overpowering can)
+      const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.72);
+      spotGrad.addColorStop(0.0, 'rgba(156, 163, 174, 0.42)');
+      spotGrad.addColorStop(0.28, 'rgba(122, 129, 139, 0.24)');
+      spotGrad.addColorStop(0.58, 'rgba(82, 88, 96, 0.10)');
+      spotGrad.addColorStop(0.85, 'rgba(54, 58, 66, 0.03)');
+      spotGrad.addColorStop(1.0, 'rgba(26, 29, 34, 0.0)');
       ctx.fillStyle = spotGrad;
       ctx.beginPath();
-      ctx.arc(cx, spotY, size * 0.75, 0, Math.PI * 2);
+      ctx.arc(cx, spotY, size * 0.72, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Asymmetric soft studio softbox reflection sweep (cool platinum sheen)
+      // 3. Asymmetric soft studio softbox reflection sweep (subtle pewter sheen)
       const sweepGrad = ctx.createRadialGradient(cx + size * 0.20, spotY - size * 0.05, 10, cx + size * 0.20, spotY - size * 0.05, size * 0.50);
-      sweepGrad.addColorStop(0.0, 'rgba(188, 198, 212, 0.14)');
-      sweepGrad.addColorStop(0.45, 'rgba(148, 158, 170, 0.06)');
-      sweepGrad.addColorStop(1.0, 'rgba(90, 100, 112, 0.0)');
+      sweepGrad.addColorStop(0.0, 'rgba(126, 132, 142, 0.10)');
+      sweepGrad.addColorStop(0.45, 'rgba(98, 104, 112, 0.05)');
+      sweepGrad.addColorStop(1.0, 'rgba(58, 62, 68, 0.0)');
       ctx.fillStyle = sweepGrad;
       ctx.beginPath();
       ctx.arc(cx + size * 0.20, spotY - size * 0.05, size * 0.50, 0, Math.PI * 2);
       ctx.fill();
 
-      // 4. Subtle downward light dispersion (softly lighting the floor seamlessly)
+      // 4. Subtle downward light dispersion
       const downGrad = ctx.createRadialGradient(cx, spotY, size * 0.10, cx, size * 0.60, size * 0.55);
-      downGrad.addColorStop(0.0, 'rgba(172, 182, 195, 0.10)');
-      downGrad.addColorStop(0.6, 'rgba(130, 140, 152, 0.04)');
-      downGrad.addColorStop(1.0, 'rgba(78, 86, 96, 0.0)');
+      downGrad.addColorStop(0.0, 'rgba(110, 116, 126, 0.08)');
+      downGrad.addColorStop(0.6, 'rgba(84, 89, 98, 0.03)');
+      downGrad.addColorStop(1.0, 'rgba(50, 54, 60, 0.0)');
       ctx.fillStyle = downGrad;
       ctx.fillRect(0, size * 0.35, size, size * 0.65);
 
-      // 5. Sophisticated graphite peripheral vignette (matching contrast curve)
+      // 5. Deep charcoal peripheral vignette matching Reality A mood contrast
       const vignetteGrad = ctx.createRadialGradient(cx, spotY, size * 0.35, cx, spotY, size * 0.85);
       vignetteGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
-      vignetteGrad.addColorStop(0.55, 'rgba(24, 28, 35, 0.18)');
-      vignetteGrad.addColorStop(0.82, 'rgba(16, 20, 26, 0.48)');
-      vignetteGrad.addColorStop(1.0, 'rgba(8, 10, 15, 0.75)');
+      vignetteGrad.addColorStop(0.55, 'rgba(16, 18, 22, 0.22)');
+      vignetteGrad.addColorStop(0.82, 'rgba(10, 12, 16, 0.52)');
+      vignetteGrad.addColorStop(1.0, 'rgba(5, 6, 9, 0.78)');
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, size, size);
 
@@ -409,11 +412,11 @@ export function createStudioBackgroundTexture(reality: 'classic' | 'diet'): THRE
       grad.addColorStop(0.82, '#380005');
       grad.addColorStop(1.0, '#1c0002');
     } else {
-      grad.addColorStop(0.0, '#b8c5d4');
-      grad.addColorStop(0.25, '#8c98a6');
-      grad.addColorStop(0.55, '#5e6875');
-      grad.addColorStop(0.82, '#3a424e');
-      grad.addColorStop(1.0, '#1e232a');
+      grad.addColorStop(0.0, '#6e7580');
+      grad.addColorStop(0.25, '#545b64');
+      grad.addColorStop(0.55, '#3b4048');
+      grad.addColorStop(0.82, '#262a30');
+      grad.addColorStop(1.0, '#14161a');
     }
 
     ctx.fillStyle = grad;

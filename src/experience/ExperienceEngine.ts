@@ -301,6 +301,8 @@ export class ExperienceEngine {
         assets.canDimensions,
         this.config.scribblesEnabled ?? true
       );
+      this.scribbleSystem.groupA.userData.excludeFromReflection = true;
+      this.scribbleSystem.groupB.userData.excludeFromReflection = true;
       this.realityA.scene.add(this.scribbleSystem.groupA);
       this.realityB.scene.add(this.scribbleSystem.groupB);
 
@@ -512,6 +514,8 @@ export class ExperienceEngine {
       if (this.realityA && this.realityB) {
         updateStudioAtmosphere(this.realityA.cyclorama, this.realityA.causticGlow, this.elapsedSec);
         updateStudioAtmosphere(this.realityB.cyclorama, this.realityB.causticGlow, this.elapsedSec);
+        this.realityA.wetFloor.updateTime(this.elapsedSec);
+        this.realityB.wetFloor.updateTime(this.elapsedSec);
       }
 
       // Step GPU Fluid Simulation (only active when fluid transition or diagnostic modes require it)
