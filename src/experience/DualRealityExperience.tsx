@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { ExperienceEngine } from './ExperienceEngine';
 import { DEFAULT_COMPOSITOR_CONFIG } from './Compositor';
+import { HeroEditorialOverlay } from './HeroEditorialOverlay';
 import type { CompositorMode, ExperienceConfig, ExperienceTelemetry, TextureTier } from './types';
 import './DualRealityExperience.css';
 
@@ -18,6 +19,7 @@ export function DualRealityExperience({
 }: DualRealityExperienceProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ExperienceEngine | null>(null);
+  const [engineInstance, setEngineInstance] = useState<ExperienceEngine | null>(null);
 
   // Experience Configuration States
   const [mode, setMode] = useState<CompositorMode>('fluid-composite');
@@ -38,6 +40,8 @@ export function DualRealityExperience({
   const [splatForce, setSplatForce] = useState<number>(4500.0);
   const [showHud, setShowHud] = useState<boolean>(debugMode);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
+  const [fluidCoverage, setFluidCoverage] = useState<number>(0);
+  const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
   const [chromaticAberration, setChromaticAberration] = useState<number>(DEFAULT_COMPOSITOR_CONFIG.chromaticAberration);
@@ -101,7 +105,12 @@ export function DualRealityExperience({
       }
     );
 
+    const unsubscribeTransition = engine.onTransitionChange((state) => {
+      setFluidCoverage(state.coverage);
+    });
+
     engineRef.current = engine;
+    setEngineInstance(engine);
 
     // Attach automation hook to window for test scripts & validation
     (window as unknown as { __DUAL_REALITY_ENGINE__: ExperienceEngine }).__DUAL_REALITY_ENGINE__ = engine;
@@ -155,8 +164,10 @@ export function DualRealityExperience({
       );
 
     return () => {
+      unsubscribeTransition();
       engine.dispose();
       engineRef.current = null;
+      setEngineInstance(null);
       delete (window as unknown as { __DUAL_REALITY_ENGINE__?: unknown }).__DUAL_REALITY_ENGINE__;
       delete (window as unknown as { __SET_EXPERIENCE_STATE__?: unknown }).__SET_EXPERIENCE_STATE__;
       delete (window as unknown as { __INJECT_FLUID_SPLAT__?: unknown }).__INJECT_FLUID_SPLAT__;
@@ -234,10 +245,52 @@ export function DualRealityExperience({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [debugMode]);
 
+  const handleSelectBeat = useCallback(
+    (beat: 0 | 1 | 2) => {
+      setActiveBeat(beat);
+      if (beat === 0) {
+        updateConfig({ mode: 'fluid-composite' });
+      } else if (beat === 1) {
+        updateConfig({ mode: 'reality-b' });
+      } else {
+        updateConfig({ mode: 'reality-a' });
+      }
+    },
+    [updateConfig]
+  );
+
+  const handleTryMe = useCallback(() => {
+    const nextBeat: 0 | 1 =
+      mode === 'reality-b' || (mode === 'fluid-composite' && fluidCoverage >= 0.62) ? 0 : 1;
+    handleSelectBeat(nextBeat);
+  }, [fluidCoverage, handleSelectBeat, mode]);
+
+  // Only flip global editorial typography to dark Diet Coke ink when Diet Coke covers the stage (>= 62% fluid or explicit Diet mode),
+  // keeping left crimson typography high-contrast during partial right-side fluid splashes.
+  const effectiveDominantReality: 'classic' | 'diet' =
+    mode === 'reality-b'
+      ? 'diet'
+      : mode === 'reality-a'
+        ? 'classic'
+        : fluidCoverage >= 0.62
+          ? 'diet'
+          : 'classic';
+
   return (
     <div className="dual-reality-container">
       {/* WebGL Canvas Mount */}
       <div ref={mountRef} className="webgl-canvas-container" />
+
+      {/* Public Editorial Hero Overlay (hidden on /debug telemetry workspace) */}
+      {!debugMode && (
+        <HeroEditorialOverlay
+          engine={engineInstance}
+          dominantReality={effectiveDominantReality}
+          activeBeat={activeBeat}
+          onSelectBeat={handleSelectBeat}
+          onTryMe={handleTryMe}
+        />
+      )}
 
       {/* Debug Menu Toggle (Rendered strictly on debug endpoint) */}
       {debugMode && (

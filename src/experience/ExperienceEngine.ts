@@ -71,6 +71,15 @@ export class ExperienceEngine {
   private lastPointerNormY: number = 0.5;
   private hasLastPointer: boolean = false;
   private unsubscribeTransition?: () => void;
+  private pendingUiClassic: THREE.Texture | null = null;
+  private pendingUiDiet: THREE.Texture | null = null;
+  private pendingUiEnabled: boolean = false;
+  private pendingScribbleTexA: THREE.Texture | null = null;
+  private pendingScribbleTexB: THREE.Texture | null = null;
+  private pendingScribbleRect: readonly [number, number, number, number] = [0, 0, 0, 0];
+  private pendingScribbleRows: number = 4;
+  private pendingScribbleHead: number = 0;
+  private pendingScribbleTail: number = 0;
 
   constructor(
     container: HTMLElement,
@@ -367,6 +376,16 @@ export class ExperienceEngine {
     if (this.config.compositorConfig) {
       this.compositor.setConfig(this.config.compositorConfig);
     }
+    this.compositor.setHeroUiTextures(this.pendingUiClassic, this.pendingUiDiet);
+    this.compositor.setHeroUiEnabled(this.pendingUiEnabled);
+    this.compositor.setHeroScribbleState(
+      this.pendingScribbleTexA,
+      this.pendingScribbleTexB,
+      this.pendingScribbleRect,
+      this.pendingScribbleRows,
+      this.pendingScribbleHead,
+      this.pendingScribbleTail
+    );
   }
 
   public setConfig(newConfig: Partial<ExperienceConfig>): void {
@@ -434,6 +453,34 @@ export class ExperienceEngine {
     this.controls.target.set(0, 0, 0);
     this.controls.update();
     this.shadowNeedsUpdate = true;
+  }
+
+  public setHeroUiTextures(classic: THREE.Texture | null, diet: THREE.Texture | null): void {
+    this.pendingUiClassic = classic;
+    this.pendingUiDiet = diet;
+    this.compositor?.setHeroUiTextures(classic, diet);
+  }
+
+  public setHeroUiEnabled(enabled: boolean): void {
+    this.pendingUiEnabled = enabled;
+    this.compositor?.setHeroUiEnabled(enabled);
+  }
+
+  public setHeroScribbleState(
+    texA: THREE.Texture | null,
+    texB: THREE.Texture | null,
+    rectUv?: readonly [number, number, number, number],
+    rows?: number,
+    head?: number,
+    tail?: number
+  ): void {
+    this.pendingScribbleTexA = texA;
+    this.pendingScribbleTexB = texB;
+    if (rectUv) this.pendingScribbleRect = rectUv;
+    if (rows !== undefined) this.pendingScribbleRows = rows;
+    if (head !== undefined) this.pendingScribbleHead = head;
+    if (tail !== undefined) this.pendingScribbleTail = tail;
+    this.compositor?.setHeroScribbleState(texA, texB, rectUv, rows, head, tail);
   }
 
   public getTransitionState(): TransitionState {

@@ -27,6 +27,16 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D tFluidPressure;
   uniform sampler2D tFluidDivergence;
 
+  // Dual-Reality Fluid-Masked Editorial Typography & Animated Scribbled Copy Layers
+  uniform sampler2D tUiClassic;
+  uniform sampler2D tUiDiet;
+  uniform sampler2D tScribbleCopyA;
+  uniform sampler2D tScribbleCopyB;
+  uniform float uUiEnabled;
+  uniform vec4 uScribbleRect;
+  uniform float uScribbleRows;
+  uniform vec2 uScribbleProgress;
+
   uniform int uMode;
   uniform float uMixRatio;
   uniform float uSplitPosition;
@@ -90,6 +100,45 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
       1.5 * (1.0 - abs(2.0 * t - 1.0)),
       1.5 * (1.0 - t)
     ), 0.0, 1.0);
+  }
+
+  vec3 applyDualUi(vec3 baseRgb, float realityMask) {
+    if (uUiEnabled < 0.5) return baseRgb;
+
+    // Sharp meniscus snap keeps white Classic & charcoal Diet typography crisp across the organic liquid edge
+    float inkMask = smoothstep(0.46, 0.54, realityMask);
+
+    vec4 uiA = texture2D(tUiClassic, vUv);
+    vec4 uiB = texture2D(tUiDiet, vUv);
+    vec4 activeUi = mix(uiA, uiB, inkMask);
+    // CanvasTextures retain premultiplied RGB from HTML5 2D Canvas
+    vec3 outRgb = baseRgb * (1.0 - activeUi.a) + activeUi.rgb;
+
+    if (uScribbleRect.z > 0.001 && uScribbleRect.w > 0.001) {
+      vec2 sUv = (vUv - uScribbleRect.xy) / uScribbleRect.zw;
+      if (sUv.x >= 0.0 && sUv.x <= 1.0 && sUv.y >= 0.0 && sUv.y <= 1.0) {
+        float rows = max(uScribbleRows, 1.0);
+        float rowIdx = floor(clamp(1.0 - sUv.y, 0.0, 0.999) * rows);
+        float rowStep = 0.16 / rows;
+        float span = max(1.0 - (rows - 1.0) * rowStep, 0.25);
+        float localHead = clamp((uScribbleProgress.x - rowIdx * rowStep) / span, 0.0, 1.0);
+        float localTail = clamp((uScribbleProgress.y - rowIdx * rowStep) / span, 0.0, 1.0);
+
+        float headSweep = mix(-0.08, 1.08, localHead);
+        float tailSweep = mix(-0.08, 1.08, localTail);
+        float drawMask = (1.0 - smoothstep(headSweep - 0.08, headSweep, sUv.x))
+                       * smoothstep(tailSweep, tailSweep + 0.08, sUv.x);
+
+        if (drawMask > 0.002) {
+          vec4 scrA = texture2D(tScribbleCopyA, sUv);
+          vec4 scrB = texture2D(tScribbleCopyB, sUv);
+          vec4 activeScr = mix(scrA, scrB, inkMask) * drawMask;
+          outRgb = outRgb * (1.0 - activeScr.a) + activeScr.rgb;
+        }
+      }
+    }
+
+    return outRgb;
   }
 
   void main() {
@@ -214,11 +263,15 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     if (uMode == 1) {
       // 100% Reality A (Original Coke)
-      gl_FragColor = texture2D(tRealityA, vUv);
+      vec4 baseA = texture2D(tRealityA, vUv);
+      baseA.rgb = applyDualUi(baseA.rgb, 0.0);
+      gl_FragColor = baseA;
       return;
     } else if (uMode == 2) {
       // 100% Reality B (Diet Coke)
-      gl_FragColor = texture2D(tRealityB, vUv);
+      vec4 baseB = texture2D(tRealityB, vUv);
+      baseB.rgb = applyDualUi(baseB.rgb, 1.0);
+      gl_FragColor = baseB;
       return;
     } else if (uMode == 3) {
       // Side-by-Side Diagnostic Split Screen
@@ -230,6 +283,7 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
       if (divider > 0.0) {
         splitCol = mix(splitCol, vec4(1.0, 1.0, 1.0, 0.85), divider);
       }
+      splitCol.rgb = applyDualUi(splitCol.rgb, splitMask);
       gl_FragColor = splitCol;
       return;
     } else if (uMode == 4) {
@@ -240,22 +294,28 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
       float dist = distance(vUv, vec2(0.5, 0.45)) + noise * 0.22;
       float threshold = uMixRatio * 1.25;
       float featherVal = max(uFeather, 0.01);
-      float simMask = 1.0 - smoothstep(threshold - featherVal, threshold + featherVal, dist);
-      gl_FragColor = mix(texture2D(tRealityA, vUv), texture2D(tRealityB, vUv), clamp(simMask, 0.0, 1.0));
+      float simMask = clamp(1.0 - smoothstep(threshold - featherVal, threshold + featherVal, dist), 0.0, 1.0);
+      vec4 outCol = mix(texture2D(tRealityA, vUv), texture2D(tRealityB, vUv), simMask);
+      outCol.rgb = applyDualUi(outCol.rgb, simMask);
+      gl_FragColor = outCol;
       return;
     } else if (uMode == 5) {
       // Phase 2A Static Composite Slider
       float featherVal = max(uFeather, 0.001);
-      float staticMask = smoothstep(uMixRatio - featherVal, uMixRatio + featherVal, vUv.x);
-      gl_FragColor = mix(texture2D(tRealityA, vUv), texture2D(tRealityB, vUv), clamp(staticMask, 0.0, 1.0));
+      float staticMask = clamp(smoothstep(uMixRatio - featherVal, uMixRatio + featherVal, vUv.x), 0.0, 1.0);
+      vec4 outCol = mix(texture2D(tRealityA, vUv), texture2D(tRealityB, vUv), staticMask);
+      outCol.rgb = applyDualUi(outCol.rgb, staticMask);
+      gl_FragColor = outCol;
       return;
     }
 
     // Mode 0: Primary Clean Fluid-Driven Transition Composite
     // C = mix(RealityA, RealityB, RevealMask) + subtle meniscus specular rim
-    vec4 composite = mix(colA, colB, clamp(mask, 0.0, 1.0));
+    float clampedMask = clamp(mask, 0.0, 1.0);
+    vec4 composite = mix(colA, colB, clampedMask);
     float meniscusRim = activeBoundary * (0.35 + 0.65 * smoothstep(0.0, 25.0, speed)) * 0.085;
     composite.rgb += vec3(0.92, 0.96, 1.0) * meniscusRim;
+    composite.rgb = applyDualUi(composite.rgb, clampedMask);
     gl_FragColor = composite;
   }
 `;
@@ -307,6 +367,14 @@ export class Compositor {
         tFluidVelocity: { value: null },
         tFluidPressure: { value: null },
         tFluidDivergence: { value: null },
+        tUiClassic: { value: null },
+        tUiDiet: { value: null },
+        tScribbleCopyA: { value: null },
+        tScribbleCopyB: { value: null },
+        uUiEnabled: { value: 0.0 },
+        uScribbleRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uScribbleRows: { value: 4.0 },
+        uScribbleProgress: { value: new THREE.Vector2(0, 0) },
         uMode: { value: 0 }, // 0: fluid-composite (Clean Primary)
         uMixRatio: { value: 0.5 },
         uSplitPosition: { value: 0.5 },
@@ -330,6 +398,36 @@ export class Compositor {
     const quadGeo = new THREE.PlaneGeometry(2, 2);
     this.quadMesh = new THREE.Mesh(quadGeo, this.material);
     this.quadScene.add(this.quadMesh);
+  }
+
+  public setHeroUiTextures(classic: THREE.Texture | null, diet: THREE.Texture | null): void {
+    this.material.uniforms.tUiClassic.value = classic;
+    this.material.uniforms.tUiDiet.value = diet;
+  }
+
+  public setHeroUiEnabled(enabled: boolean): void {
+    this.material.uniforms.uUiEnabled.value = enabled ? 1.0 : 0.0;
+  }
+
+  public setHeroScribbleState(
+    texA: THREE.Texture | null,
+    texB: THREE.Texture | null,
+    rectUv?: readonly [number, number, number, number],
+    rows?: number,
+    head?: number,
+    tail?: number
+  ): void {
+    this.material.uniforms.tScribbleCopyA.value = texA;
+    this.material.uniforms.tScribbleCopyB.value = texB;
+    if (rectUv) {
+      this.material.uniforms.uScribbleRect.value.set(rectUv[0], rectUv[1], rectUv[2], rectUv[3]);
+    }
+    if (rows !== undefined) {
+      this.material.uniforms.uScribbleRows.value = rows;
+    }
+    if (head !== undefined && tail !== undefined) {
+      this.material.uniforms.uScribbleProgress.value.set(head, tail);
+    }
   }
 
   public setFluidTextures(
