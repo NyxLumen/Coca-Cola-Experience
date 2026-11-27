@@ -34,6 +34,20 @@ export function createRealityBMaterial(textures: RealityTextures): THREE.MeshPhy
   });
 }
 
+export function createRealityCMaterial(textures: RealityTextures): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    name: 'RealityC_CokeZero_Material',
+    map: textures.diffuse,
+    normalMap: textures.normal,
+    roughnessMap: textures.metallicRoughness,
+    metalnessMap: textures.metallicRoughness,
+    metalness: 0.72,
+    roughness: 1.0,
+    clearcoat: 0.36,
+    clearcoatRoughness: 0.08,
+  });
+}
+
 export function createContactShadowMesh(): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 256;

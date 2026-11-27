@@ -236,17 +236,15 @@ export class ProductMotionController {
   }
 
   /**
-   * Atomically apply the shared product transform to both reality meshes.
+   * Atomically apply the shared product transform to all reality meshes.
    * Guarantees identical world orientation and zero spatial drift.
    */
-  public applyTransforms(meshA: THREE.Mesh | null, meshB: THREE.Mesh | null): void {
-    if (meshA) {
-      meshA.position.copy(this.position);
-      meshA.rotation.copy(this.rotation);
-    }
-    if (meshB) {
-      meshB.position.copy(this.position);
-      meshB.rotation.copy(this.rotation);
+  public applyTransforms(...meshes: Array<THREE.Mesh | null>): void {
+    for (const mesh of meshes) {
+      if (mesh) {
+        mesh.position.copy(this.position);
+        mesh.rotation.copy(this.rotation);
+      }
     }
   }
 

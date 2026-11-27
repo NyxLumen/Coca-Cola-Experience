@@ -1,4 +1,4 @@
-import type { TransitionConfig, TransitionPhase, TransitionState } from './types';
+import type { RealityId, TransitionConfig, TransitionPhase, TransitionState } from './types';
 
 export const DEFAULT_TRANSITION_CONFIG: TransitionConfig = {
   originalThreshold: 0.10,
@@ -12,7 +12,7 @@ export const DEFAULT_TRANSITION_CONFIG: TransitionConfig = {
 /**
  * TransitionChoreographer
  *
- * Implements deterministic transition choreography for the Coca-Cola Dual-Reality experience.
+ * Implements deterministic transition choreography for the Coca-Cola Continuous Reality experience.
  * Tracks reveal coverage via an ultra-low-overhead analytical occupancy grid without GPU readbacks,
  * provides dual-threshold hysteresis state detection, and emits clean transition telemetry.
  */
@@ -30,7 +30,9 @@ export class TransitionChoreographer {
   private coverage: number = 0.0;
   private prevCoverage: number = 0.0;
   private coverageVelocity: number = 0.0;
-  private dominantReality: 'classic' | 'diet' = 'classic';
+  private baseReality: RealityId = 'classic';
+  private portalReality: RealityId = 'diet';
+  private dominantReality: RealityId = 'classic';
   private isTransitioning: boolean = false;
   private timeInPhaseMs: number = 0.0;
 
@@ -120,8 +122,9 @@ export class TransitionChoreographer {
     // 3. Compute derivative coverage velocity (dC/dt)
     this.coverageVelocity = (this.coverage - this.prevCoverage) / dtBounded;
 
-    // 4. Update dominant reality (Diet dominates when hero product region is unveiled)
-    this.dominantReality = this.coverage >= this.config.dietThreshold * 0.8 ? 'diet' : 'classic';
+    // 4. Update dominant reality (Portal dominates when unveil coverage crosses threshold)
+    this.dominantReality =
+      this.coverage >= this.config.dietThreshold * 0.8 ? this.portalReality : this.baseReality;
 
     // 5. State Machine Evolution with Dual-Threshold Hysteresis
     const prevPhase = this.phase;
@@ -205,12 +208,19 @@ export class TransitionChoreographer {
     }
   }
 
+  public setRealityPair(base: RealityId, portal: RealityId): void {
+    this.baseReality = base;
+    this.portalReality = portal;
+    this.dominantReality =
+      this.coverage >= this.config.dietThreshold * 0.8 ? portal : base;
+  }
+
   public reset(): void {
     this.occupancyGrid.fill(0);
     this.coverage = 0.0;
     this.prevCoverage = 0.0;
     this.coverageVelocity = 0.0;
-    this.dominantReality = 'classic';
+    this.dominantReality = this.baseReality;
     this.isTransitioning = false;
     this.timeInPhaseMs = 0.0;
     this.setPhase('ORIGINAL_DOMINANT');

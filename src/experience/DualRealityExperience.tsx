@@ -3,7 +3,14 @@ import * as THREE from 'three';
 import { ExperienceEngine } from './ExperienceEngine';
 import { DEFAULT_COMPOSITOR_CONFIG } from './Compositor';
 import { HeroEditorialOverlay } from './HeroEditorialOverlay';
-import type { CompositorMode, ExperienceConfig, ExperienceTelemetry, TextureTier } from './types';
+import {
+  REALITY_CYCLE,
+  type CompositorMode,
+  type ExperienceConfig,
+  type ExperienceTelemetry,
+  type RealityId,
+  type TextureTier,
+} from './types';
 import './DualRealityExperience.css';
 
 interface DualRealityExperienceProps {
@@ -41,8 +48,8 @@ export function DualRealityExperience({
   const [showHud, setShowHud] = useState<boolean>(debugMode);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
   const [fluidCoverage, setFluidCoverage] = useState<number>(0);
-  const [baseReality, setBaseReality] = useState<'classic' | 'diet'>('classic');
-  const [activeBeat, setActiveBeat] = useState<0 | 1>(0);
+  const [baseReality, setBaseReality] = useState<RealityId>('classic');
+  const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
   const [chromaticAberration, setChromaticAberration] = useState<number>(DEFAULT_COMPOSITOR_CONFIG.chromaticAberration);
@@ -111,7 +118,7 @@ export function DualRealityExperience({
     });
     const unsubscribeBaseReality = engine.onBaseRealityChange((reality) => {
       setBaseReality(reality);
-      setActiveBeat(reality === 'diet' ? 1 : 0);
+      setActiveBeat(REALITY_CYCLE.indexOf(reality) as 0 | 1 | 2);
     });
     engine.setAutoCycleEnabled(!debugMode);
 
@@ -170,8 +177,8 @@ export function DualRealityExperience({
       );
 
     (window as unknown as {
-      __TRIGGER_CYCLIC_TRANSITION__: (target?: 'classic' | 'diet') => boolean;
-    }).__TRIGGER_CYCLIC_TRANSITION__ = (target?: 'classic' | 'diet') =>
+      __TRIGGER_CYCLIC_TRANSITION__: (target?: RealityId) => boolean;
+    }).__TRIGGER_CYCLIC_TRANSITION__ = (target?: RealityId) =>
       engine.triggerCyclicTransition(target);
 
     return () => {
@@ -259,11 +266,11 @@ export function DualRealityExperience({
   }, [debugMode]);
 
   const handleSelectBeat = useCallback(
-    (beat: 0 | 1) => {
+    (beat: 0 | 1 | 2) => {
       if (mode !== 'fluid-composite') {
         updateConfig({ mode: 'fluid-composite' });
       }
-      const targetReality = beat === 1 ? 'diet' : 'classic';
+      const targetReality = REALITY_CYCLE[beat];
       if (targetReality !== baseReality) {
         engineRef.current?.triggerCyclicTransition(targetReality);
       }
@@ -279,14 +286,10 @@ export function DualRealityExperience({
   }, [mode, updateConfig]);
 
   // Reflect cyclic base reality + high manual fluid coverage so keyboard focus rings & accessibility match visible stage
-  const effectiveDominantReality: 'classic' | 'diet' =
-    baseReality === 'classic'
-      ? fluidCoverage >= 0.62
-        ? 'diet'
-        : 'classic'
-      : fluidCoverage >= 0.62
-        ? 'classic'
-        : 'diet';
+  const nextCycleReality =
+    REALITY_CYCLE[(REALITY_CYCLE.indexOf(baseReality) + 1) % REALITY_CYCLE.length];
+  const effectiveDominantReality: RealityId =
+    fluidCoverage >= 0.62 ? nextCycleReality : baseReality;
 
   return (
     <div className="dual-reality-container">
@@ -432,6 +435,12 @@ export function DualRealityExperience({
               onClick={() => updateConfig({ mode: 'reality-b' })}
             >
               100% Reality B (Diet)
+            </button>
+            <button
+              className={`mode-btn ${mode === 'reality-c' ? 'active' : ''}`}
+              onClick={() => updateConfig({ mode: 'reality-c' })}
+            >
+              100% Reality C (Zero)
             </button>
             <button
               className={`mode-btn ${mode === 'side-by-side' ? 'active' : ''}`}

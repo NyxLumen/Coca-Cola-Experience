@@ -3,33 +3,32 @@ import * as THREE from 'three';
 import { CocaColaLogo } from '../components/CocaColaLogo';
 import type { ExperienceEngine } from './ExperienceEngine';
 import {
-  CLASSIC_PAINT_THEME,
-  DIET_PAINT_THEME,
+  HERO_PAINT_THEMES,
   buildRealMagicVariations,
   buildScribbleCopyVariations,
   buildTryCtaVariations,
   paintHeroOverlayToCanvas,
   type BakedBrushSlotSet,
 } from './heroCanvasPainter';
+import { REALITY_CYCLE, type RealityId } from './types';
 import './HeroEditorialOverlay.css';
 
 type NavSection = 'products' | 'story' | 'sustainability';
 type LocaleCode = 'EN' | 'ES' | 'FR';
 
+interface ProductVariantCopy {
+  eyebrow: string;
+  line1: string;
+  line2: string;
+  sub1: string;
+  sub2: string;
+}
+
 interface LocaleCopy {
   navProducts: string;
   navStory: string;
   navSustainability: string;
-  classicEyebrow: string;
-  classicLine1: string;
-  classicLine2: string;
-  classicSub1: string;
-  classicSub2: string;
-  dietEyebrow: string;
-  dietLine1: string;
-  dietLine2: string;
-  dietSub1: string;
-  dietSub2: string;
+  variants: Record<RealityId, ProductVariantCopy>;
   scriptTagline: string;
   exploreCta: string;
   tryLines: ReadonlyArray<string>;
@@ -40,16 +39,29 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     navProducts: 'Products',
     navStory: 'Our Story',
     navSustainability: 'Sustainability',
-    classicEyebrow: 'The Original',
-    classicLine1: 'COCA-',
-    classicLine2: 'COLA',
-    classicSub1: 'Same Great Taste.',
-    classicSub2: 'A Brighter Tomorrow.',
-    dietEyebrow: 'Crisp & Light',
-    dietLine1: 'DIET',
-    dietLine2: 'COKE',
-    dietSub1: 'Same Refreshment.',
-    dietSub2: 'Less Sugar.',
+    variants: {
+      classic: {
+        eyebrow: 'The Original',
+        line1: 'COCA',
+        line2: 'COLA',
+        sub1: 'Same Great Taste.',
+        sub2: 'A Brighter Tomorrow.',
+      },
+      diet: {
+        eyebrow: 'Crisp & Light',
+        line1: 'DIET',
+        line2: 'COKE',
+        sub1: 'Same Refreshment.',
+        sub2: 'Less Sugar.',
+      },
+      zero: {
+        eyebrow: 'Zero Sugar',
+        line1: 'COKE',
+        line2: 'ZERO',
+        sub1: 'Zero Sugar. Zero Calories.',
+        sub2: 'Unmistakably Original.',
+      },
+    },
     scriptTagline: 'Real Magic',
     exploreCta: 'Explore',
     tryLines: ['TRY', 'SOMETHING', 'ELSE'],
@@ -58,16 +70,29 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     navProducts: 'Productos',
     navStory: 'Nuestra Historia',
     navSustainability: 'Sostenibilidad',
-    classicEyebrow: 'El Original',
-    classicLine1: 'COCA-',
-    classicLine2: 'COLA',
-    classicSub1: 'El Mismo Sabor.',
-    classicSub2: 'Un Futuro Brillante.',
-    dietEyebrow: 'Ligero Y Vivo',
-    dietLine1: 'DIET',
-    dietLine2: 'COKE',
-    dietSub1: 'Misma Frescura.',
-    dietSub2: 'Sin Azúcar.',
+    variants: {
+      classic: {
+        eyebrow: 'El Original',
+        line1: 'COCA',
+        line2: 'COLA',
+        sub1: 'El Mismo Sabor.',
+        sub2: 'Un Futuro Brillante.',
+      },
+      diet: {
+        eyebrow: 'Ligero Y Vivo',
+        line1: 'DIET',
+        line2: 'COKE',
+        sub1: 'Misma Frescura.',
+        sub2: 'Sin Azúcar.',
+      },
+      zero: {
+        eyebrow: 'Sin Azúcar',
+        line1: 'COKE',
+        line2: 'ZERO',
+        sub1: 'Cero Azúcar. Cero Calorías.',
+        sub2: 'Todo El Sabor Original.',
+      },
+    },
     scriptTagline: 'Real Magic',
     exploreCta: 'Explorar',
     tryLines: ['PRUEBA', 'ALGO', 'MAS'],
@@ -76,21 +101,33 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     navProducts: 'Produits',
     navStory: 'Notre Histoire',
     navSustainability: 'Durabilité',
-    classicEyebrow: "L'Original",
-    classicLine1: 'COCA-',
-    classicLine2: 'COLA',
-    classicSub1: 'Même Goût Unique.',
-    classicSub2: 'Un Avenir Radieux.',
-    dietEyebrow: 'Léger Et Vif',
-    classicSubAlt: '',
-    dietLine1: 'DIET',
-    dietLine2: 'COKE',
-    dietSub1: 'Même Fraîcheur.',
-    dietSub2: 'Moins De Sucre.',
+    variants: {
+      classic: {
+        eyebrow: "L'Original",
+        line1: 'COCA',
+        line2: 'COLA',
+        sub1: 'Même Goût Unique.',
+        sub2: 'Un Avenir Radieux.',
+      },
+      diet: {
+        eyebrow: 'Léger Et Vif',
+        line1: 'DIET',
+        line2: 'COKE',
+        sub1: 'Même Fraîcheur.',
+        sub2: 'Moins De Sucre.',
+      },
+      zero: {
+        eyebrow: 'Sans Sucres',
+        line1: 'COKE',
+        line2: 'ZERO',
+        sub1: 'Zéro Sucre. Zéro Calorie.',
+        sub2: 'Le Goût Authentique.',
+      },
+    },
     scriptTagline: 'Real Magic',
     exploreCta: 'Explorer',
     tryLines: ['ESSAYEZ', 'AUTRE', 'CHOSE'],
-  } as LocaleCopy,
+  },
 };
 
 function easeOutCubic(t: number): number {
@@ -105,16 +142,16 @@ function easeInOutCubic(t: number): number {
 
 export interface HeroEditorialOverlayProps {
   engine: ExperienceEngine | null;
-  dominantReality: 'classic' | 'diet';
-  activeBeat: 0 | 1;
-  onSelectBeat: (beat: 0 | 1) => void;
+  dominantReality: RealityId;
+  activeBeat: 0 | 1 | 2;
+  onSelectBeat: (beat: 0 | 1 | 2) => void;
   onTryMe: () => void;
 }
 
 interface MirrorChromeProps {
   copy: LocaleCopy;
-  realityVariant: 'classic' | 'diet';
-  activeBeat: 0 | 1;
+  realityVariant: RealityId;
+  activeBeat: 0 | 1 | 2;
   activeNav: NavSection | null;
   exploreHovered: boolean;
   locale: LocaleCode;
@@ -128,8 +165,9 @@ function HeroMirrorLayer({
   exploreHovered,
   locale,
 }: MirrorChromeProps) {
-  const isDiet = realityVariant === 'diet';
-  const formattedSlide = `0${activeBeat + 1} / 02`;
+  const v = copy.variants[realityVariant];
+  const isZero = realityVariant === 'zero';
+  const formattedSlide = `0${activeBeat + 1} / 03`;
 
   return (
     <div
@@ -186,14 +224,14 @@ function HeroMirrorLayer({
       <div className="hero-main-stage">
         <div className="hero-copy-column">
           <div className="hero-eyebrow">
-            <span data-canvas-text="muted">{isDiet ? copy.dietEyebrow : copy.classicEyebrow}</span>
+            <span data-canvas-text="muted">{v.eyebrow}</span>
           </div>
           <div className="hero-headline">
-            <span className="hero-headline-line" data-canvas-text="primary">
-              {isDiet ? copy.dietLine1 : copy.classicLine1}
+            <span className="hero-headline-line" data-canvas-text={isZero ? 'accent' : 'primary'}>
+              {v.line1}
             </span>
-            <span className="hero-headline-line" data-canvas-text="primary">
-              {isDiet ? copy.dietLine2 : copy.classicLine2}
+            <span className="hero-headline-line" data-canvas-text={isZero ? 'accent' : 'primary'}>
+              {v.line2}
             </span>
           </div>
           <div className="hero-script-wrap" data-canvas-rotate="-3.5" data-canvas-brush="real-magic">
@@ -201,10 +239,10 @@ function HeroMirrorLayer({
           </div>
           <div className="hero-subcopy">
             <span className="hero-subcopy-line" data-canvas-text="muted">
-              {isDiet ? copy.dietSub1 : copy.classicSub1}
+              {v.sub1}
             </span>
             <span className="hero-subcopy-line" data-canvas-text="muted">
-              {isDiet ? copy.dietSub2 : copy.classicSub2}
+              {v.sub2}
             </span>
           </div>
           <div
@@ -239,7 +277,7 @@ function HeroMirrorLayer({
             {formattedSlide}
           </span>
           <div className="hero-dashes">
-            {([0, 1] as const).map((idx) => (
+            {([0, 1, 2] as const).map((idx) => (
               <div key={idx} className="hero-dash-btn">
                 <span
                   className="hero-dash-line"
@@ -252,7 +290,7 @@ function HeroMirrorLayer({
         </div>
         <div className="hero-dots-group">
           <div className="hero-dots">
-            {([0, 1] as const).map((idx) => (
+            {([0, 1, 2] as const).map((idx) => (
               <div key={idx} className="hero-dot-btn">
                 <span
                   className="hero-dot-circle"
@@ -289,14 +327,15 @@ export function HeroEditorialOverlay({
   const drawerRef = useRef<HTMLDialogElement>(null);
   const langPopoverRef = useRef<HTMLDivElement>(null);
   const liveRootRef = useRef<HTMLDivElement>(null);
-  const mirrorClassicRef = useRef<HTMLDivElement>(null);
-  const mirrorDietRef = useRef<HTMLDivElement>(null);
+  const mirrorRefs = useRef<Record<RealityId, HTMLDivElement | null>>({
+    classic: null,
+    diet: null,
+    zero: null,
+  });
   const scribbleAnchorRef = useRef<HTMLDivElement>(null);
 
-  const canvasARef = useRef<HTMLCanvasElement | null>(null);
-  const canvasBRef = useRef<HTMLCanvasElement | null>(null);
-  const texARef = useRef<THREE.CanvasTexture | null>(null);
-  const texBRef = useRef<THREE.CanvasTexture | null>(null);
+  const canvasRefs = useRef<Partial<Record<RealityId, HTMLCanvasElement>>>({});
+  const texRefs = useRef<Partial<Record<RealityId, THREE.DataTexture>>>({});
   const lastTexSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const lastBrushKeyRef = useRef<string>('');
   const bakedSlotsRef = useRef<{
@@ -314,8 +353,9 @@ export function HeroEditorialOverlay({
     for (const set of [slots.magic, slots.tryCta, slots.scribble]) {
       if (!set) continue;
       for (const v of set.variations) {
-        v.texA.dispose();
-        v.texB.dispose();
+        for (const id of REALITY_CYCLE) {
+          v.texByReality[id].dispose();
+        }
       }
     }
     bakedSlotsRef.current = { magic: null, tryCta: null, scribble: null };
@@ -326,7 +366,8 @@ export function HeroEditorialOverlay({
   const drawerId = useId();
 
   const copy = LOCALE_COPY[locale];
-  const isDiet = dominantReality === 'diet';
+  const dominantVariantCopy = copy.variants[dominantReality];
+  const isZeroDominant = dominantReality === 'zero';
   const highlightedNav = drawerOpen ? activeSection : hoveredNav;
 
   const openDrawerSection = (section: NavSection) => {
@@ -364,10 +405,11 @@ export function HeroEditorialOverlay({
   };
 
   const paintDualCanvases = useCallback(() => {
-    const elA = mirrorClassicRef.current;
-    const elB = mirrorDietRef.current;
+    const elA = mirrorRefs.current.classic;
+    const elB = mirrorRefs.current.diet;
+    const elC = mirrorRefs.current.zero;
     const scrAnchor = scribbleAnchorRef.current;
-    if (!elA || !elB || !engine) return;
+    if (!elA || !elB || !elC || !engine) return;
 
     const w = liveRootRef.current?.clientWidth || window.innerWidth;
     const h = liveRootRef.current?.clientHeight || window.innerHeight;
@@ -375,43 +417,54 @@ export function HeroEditorialOverlay({
     const pixelW = Math.max(1, Math.floor(w * dpr));
     const pixelH = Math.max(1, Math.floor(h * dpr));
 
-    if (!canvasARef.current) canvasARef.current = document.createElement('canvas');
-    if (!canvasBRef.current) canvasBRef.current = document.createElement('canvas');
-
-    paintHeroOverlayToCanvas(elA, canvasARef.current, CLASSIC_PAINT_THEME, w, h, dpr);
-    paintHeroOverlayToCanvas(elB, canvasBRef.current, DIET_PAINT_THEME, w, h, dpr);
-
-    // Recreate GPU textures whenever pixel dimensions change so WebGL never keeps stale sub-image bounds
     const dimensionsChanged =
       lastTexSizeRef.current.w !== pixelW || lastTexSizeRef.current.h !== pixelH;
 
-    if (!texARef.current || dimensionsChanged) {
-      texARef.current?.dispose();
-      texARef.current = new THREE.CanvasTexture(canvasARef.current);
-      texARef.current.colorSpace = THREE.NoColorSpace;
-      texARef.current.premultiplyAlpha = true;
-      texARef.current.minFilter = THREE.LinearFilter;
-      texARef.current.magFilter = THREE.LinearFilter;
-      texARef.current.generateMipmaps = false;
-    } else {
-      texARef.current.needsUpdate = true;
-    }
+    const uiMap: Partial<Record<RealityId, THREE.Texture>> = {};
+    for (const id of REALITY_CYCLE) {
+      const mirrorEl = mirrorRefs.current[id]!;
+      let canvas = canvasRefs.current[id];
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvasRefs.current[id] = canvas;
+      }
+      paintHeroOverlayToCanvas(mirrorEl, canvas, HERO_PAINT_THEMES[id], w, h, dpr);
 
-    if (!texBRef.current || dimensionsChanged) {
-      texBRef.current?.dispose();
-      texBRef.current = new THREE.CanvasTexture(canvasBRef.current);
-      texBRef.current.colorSpace = THREE.NoColorSpace;
-      texBRef.current.premultiplyAlpha = true;
-      texBRef.current.minFilter = THREE.LinearFilter;
-      texBRef.current.magFilter = THREE.LinearFilter;
-      texBRef.current.generateMipmaps = false;
-    } else {
-      texBRef.current.needsUpdate = true;
+      // Upload via explicit RGBA ImageData -> DataTexture to prevent GPU BGRA->RGBA channel swap on Chromium/Wayland
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx?.getImageData(0, 0, pixelW, pixelH);
+      let tex = texRefs.current[id];
+      if (imgData) {
+        if (!tex || dimensionsChanged) {
+          tex?.dispose();
+          tex = new THREE.DataTexture(
+            new Uint8ClampedArray(imgData.data),
+            pixelW,
+            pixelH,
+            THREE.RGBAFormat,
+            THREE.UnsignedByteType
+          );
+          tex.colorSpace = THREE.NoColorSpace;
+          tex.flipY = true;
+          tex.premultiplyAlpha = true;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = false;
+          tex.needsUpdate = true;
+          texRefs.current[id] = tex;
+        } else {
+          (tex.image.data as Uint8ClampedArray).set(imgData.data);
+          tex.needsUpdate = true;
+        }
+      }
+      if (tex) {
+        uiMap[id] = tex;
+      }
     }
 
     lastTexSizeRef.current = { w: pixelW, h: pixelH };
 
-    engine.setHeroUiTextures(texARef.current, texBRef.current);
+    engine.setHeroUiTextures(uiMap);
     engine.setHeroUiEnabled(true);
 
     const brushKey = `${pixelW}x${pixelH}:${locale}`;
@@ -507,7 +560,7 @@ export function HeroEditorialOverlay({
 
         if (reducedMotion || cfg.alwaysVisible) {
           const item = baked.variations[0];
-          engine.setHeroBrushSlotState(cfg.slot, item.texA, item.texB, baked.rectUv, item.rows, 1.0, 0.0);
+          engine.setHeroBrushSlotState(cfg.slot, item.texByReality, baked.rectUv, item.rows, 1.0, 0.0);
           continue;
         }
 
@@ -532,7 +585,7 @@ export function HeroEditorialOverlay({
         }
 
         const item = baked.variations[varIdx];
-        engine.setHeroBrushSlotState(cfg.slot, item.texA, item.texB, baked.rectUv, item.rows, head, tail);
+        engine.setHeroBrushSlotState(cfg.slot, item.texByReality, baked.rectUv, item.rows, head, tail);
       }
 
       if (!reducedMotion) {
@@ -548,21 +601,22 @@ export function HeroEditorialOverlay({
 
   // Dispose GPU textures cleanly on unmount
   useEffect(() => {
+    const texMapRef = texRefs;
     return () => {
       engine?.setHeroUiEnabled(false);
-      engine?.setHeroUiTextures(null, null);
-      engine?.setHeroBrushSlotState(0, null, null, [0, 0, 0, 0], 1, 0, 0);
-      engine?.setHeroBrushSlotState(1, null, null, [0, 0, 0, 0], 3, 0, 0);
-      engine?.setHeroBrushSlotState(2, null, null, [0, 0, 0, 0], 4, 0, 0);
-      texARef.current?.dispose();
-      texBRef.current?.dispose();
-      texARef.current = null;
-      texBRef.current = null;
+      engine?.setHeroUiTextures({});
+      engine?.setHeroBrushSlotState(0, {}, [0, 0, 0, 0], 1, 0, 0);
+      engine?.setHeroBrushSlotState(1, {}, [0, 0, 0, 0], 3, 0, 0);
+      engine?.setHeroBrushSlotState(2, {}, [0, 0, 0, 0], 4, 0, 0);
+      for (const id of REALITY_CYCLE) {
+        texMapRef.current[id]?.dispose();
+        delete texMapRef.current[id];
+      }
       disposeBrushSlots();
     };
   }, [disposeBrushSlots, engine]);
 
-  const formattedSlide = `0${activeBeat + 1} / 02`;
+  const formattedSlide = `0${activeBeat + 1} / 03`;
 
   return (
     <>
@@ -653,14 +707,26 @@ export function HeroEditorialOverlay({
 
           <main id="hero-main" className="hero-main-stage">
             <div className="hero-copy-column">
-              <div className="hero-eyebrow">{isDiet ? copy.dietEyebrow : copy.classicEyebrow}</div>
+              <div className="hero-eyebrow">{dominantVariantCopy.eyebrow}</div>
 
               <h1 className="hero-headline">
-                <span className="hero-headline-line">
-                  {isDiet ? copy.dietLine1 : copy.classicLine1}
+                <span
+                  className={
+                    isZeroDominant
+                      ? 'hero-headline-line hero-headline-line--accent'
+                      : 'hero-headline-line'
+                  }
+                >
+                  {dominantVariantCopy.line1}
                 </span>
-                <span className="hero-headline-line">
-                  {isDiet ? copy.dietLine2 : copy.classicLine2}
+                <span
+                  className={
+                    isZeroDominant
+                      ? 'hero-headline-line hero-headline-line--accent'
+                      : 'hero-headline-line'
+                  }
+                >
+                  {dominantVariantCopy.line2}
                 </span>
               </h1>
 
@@ -690,10 +756,10 @@ export function HeroEditorialOverlay({
 
               <p className="hero-subcopy">
                 <span className="hero-subcopy-line">
-                  {isDiet ? copy.dietSub1 : copy.classicSub1}
+                  {dominantVariantCopy.sub1}
                 </span>
                 <span className="hero-subcopy-line">
-                  {isDiet ? copy.dietSub2 : copy.classicSub2}
+                  {dominantVariantCopy.sub2}
                 </span>
               </p>
 
@@ -715,7 +781,7 @@ export function HeroEditorialOverlay({
               type="button"
               className="hero-tryme-cta"
               onClick={onTryMe}
-              aria-label="Try Something Else — switch between Coca-Cola Original and Diet Coke"
+              aria-label="Try Something Else — cycle through Coca-Cola Original, Diet Coke, and Coca-Cola Zero Sugar"
             >
               {copy.tryLines.map((line) => (
                 <span key={line} className="hero-tryme-label">
@@ -739,7 +805,7 @@ export function HeroEditorialOverlay({
             <div className="hero-progress-group">
               <span className="hero-counter">{formattedSlide}</span>
               <div className="hero-dashes" role="group" aria-label="Reality cycle">
-                {([0, 1] as const).map((idx) => (
+                {([0, 1, 2] as const).map((idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -747,7 +813,9 @@ export function HeroEditorialOverlay({
                     aria-label={
                       idx === 0
                         ? 'Cycle via fluid portal to Coca-Cola Original'
-                        : 'Cycle via fluid portal to Diet Coke'
+                        : idx === 1
+                          ? 'Cycle via fluid portal to Diet Coke'
+                          : 'Cycle via fluid portal to Coca-Cola Zero Sugar'
                     }
                     aria-current={activeBeat === idx ? 'true' : undefined}
                     onClick={() => onSelectBeat(idx)}
@@ -760,7 +828,7 @@ export function HeroEditorialOverlay({
 
             <div className="hero-dots-group">
               <div className="hero-dots" role="group" aria-label="Pagination dots">
-                {([0, 1] as const).map((idx) => (
+                {([0, 1, 2] as const).map((idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -868,7 +936,20 @@ export function HeroEditorialOverlay({
                         >
                           <div className="hero-drawer-card-title">02 — Diet Coke</div>
                           <div className="hero-drawer-card-meta">
-                            Matte platinum silver world with Coca-Cola fluid portal
+                            Matte platinum silver world with Zero Sugar fluid portal
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="hero-drawer-card"
+                          onClick={() => {
+                            onSelectBeat(2);
+                            closeDrawer();
+                          }}
+                        >
+                          <div className="hero-drawer-card-title">03 — Coca-Cola Zero Sugar</div>
+                          <div className="hero-drawer-card-meta">
+                            Obsidian dark world with crimson accents &amp; Original Coke portal
                           </div>
                         </button>
                       </div>
@@ -904,26 +985,23 @@ export function HeroEditorialOverlay({
       </div>
 
       {/* Hidden measurement mirrors placed after live DOM so interactive selectors always resolve cleanly */}
-      <div ref={mirrorClassicRef}>
-        <HeroMirrorLayer
-          copy={copy}
-          realityVariant="classic"
-          activeBeat={activeBeat}
-          activeNav={highlightedNav}
-          exploreHovered={exploreHovered}
-          locale={locale}
-        />
-      </div>
-      <div ref={mirrorDietRef}>
-        <HeroMirrorLayer
-          copy={copy}
-          realityVariant="diet"
-          activeBeat={activeBeat}
-          activeNav={highlightedNav}
-          exploreHovered={exploreHovered}
-          locale={locale}
-        />
-      </div>
+      {REALITY_CYCLE.map((id) => (
+        <div
+          key={id}
+          ref={(el) => {
+            mirrorRefs.current[id] = el;
+          }}
+        >
+          <HeroMirrorLayer
+            copy={copy}
+            realityVariant={id}
+            activeBeat={activeBeat}
+            activeNav={highlightedNav}
+            exploreHovered={exploreHovered}
+            locale={locale}
+          />
+        </div>
+      ))}
     </>
   );
 }

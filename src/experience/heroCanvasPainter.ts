@@ -8,11 +8,13 @@ import {
   type BrushPreset,
   type ScriptPrefixWord,
 } from './handwrittenBrushSystem';
+import type { RealityId } from './types';
 
 export interface HeroPaintTheme {
   inkPrimary: string;
   inkMuted: string;
   inkFaint: string;
+  inkAccent: string;
   logoColor: string;
   scriptColor: string;
   pillBorder: string;
@@ -25,6 +27,7 @@ export const CLASSIC_PAINT_THEME: HeroPaintTheme = {
   inkPrimary: '#f5f2eb',
   inkMuted: 'rgba(245, 242, 235, 0.84)',
   inkFaint: 'rgba(245, 242, 235, 0.34)',
+  inkAccent: '#f5f2eb',
   logoColor: '#ffffff',
   scriptColor: '#f5f2eb',
   pillBorder: 'rgba(245, 242, 235, 0.58)',
@@ -37,12 +40,32 @@ export const DIET_PAINT_THEME: HeroPaintTheme = {
   inkPrimary: '#14171f',
   inkMuted: 'rgba(20, 23, 31, 0.84)',
   inkFaint: 'rgba(20, 23, 31, 0.30)',
+  inkAccent: '#14171f',
   logoColor: '#d60012',
   scriptColor: '#14171f',
   pillBorder: 'rgba(20, 23, 31, 0.48)',
   pillHoverBg: 'rgba(20, 23, 31, 0.08)',
   dotActive: '#c80010',
   dotRing: 'rgba(20, 23, 31, 0.44)',
+};
+
+export const ZERO_PAINT_THEME: HeroPaintTheme = {
+  inkPrimary: '#f5f2eb',
+  inkMuted: 'rgba(245, 242, 235, 0.84)',
+  inkFaint: 'rgba(245, 242, 235, 0.32)',
+  inkAccent: '#f40009',
+  logoColor: '#f40009',
+  scriptColor: '#f5f2eb',
+  pillBorder: 'rgba(245, 242, 235, 0.56)',
+  pillHoverBg: 'rgba(244, 0, 9, 0.16)',
+  dotActive: '#f40009',
+  dotRing: 'rgba(244, 0, 9, 0.56)',
+};
+
+export const HERO_PAINT_THEMES: Record<RealityId, HeroPaintTheme> = {
+  classic: CLASSIC_PAINT_THEME,
+  diet: DIET_PAINT_THEME,
+  zero: ZERO_PAINT_THEME,
 };
 
 export interface ScribbledCopyVariation {
@@ -77,8 +100,7 @@ export const TRY_CTA_VARIATIONS: ReadonlyArray<ScribbledCopyVariation> = [
 ];
 
 export interface BakedScribbleVariation {
-  texA: THREE.CanvasTexture;
-  texB: THREE.CanvasTexture;
+  texByReality: Record<RealityId, THREE.Texture>;
   rows: number;
 }
 
@@ -99,6 +121,8 @@ function resolveColorRole(role: string | undefined, theme: HeroPaintTheme): stri
   switch (role) {
     case 'muted':
       return theme.inkMuted;
+    case 'accent':
+      return theme.inkAccent;
     case 'script':
       return theme.scriptColor;
     case 'logo':
@@ -222,7 +246,7 @@ export function paintHeroOverlayToCanvas(
     canvas.height = pixelH;
   }
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
 
   ctx.save();
@@ -368,16 +392,17 @@ function bakeBoilAtlasTexture(
   height: number,
   dpr: number,
   drawFrame: (ctx: CanvasRenderingContext2D, boilIdx: number) => void
-): THREE.CanvasTexture {
+): THREE.Texture {
   const pixelW = Math.max(1, Math.ceil(width * dpr));
   const pixelH = Math.max(1, Math.ceil(height * dpr));
+  const totalH = pixelH * BOIL_FRAMES;
   const canvas = document.createElement('canvas');
   canvas.width = pixelW;
-  canvas.height = pixelH * BOIL_FRAMES;
+  canvas.height = totalH;
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
-    ctx.clearRect(0, 0, pixelW, pixelH * BOIL_FRAMES);
+    ctx.clearRect(0, 0, pixelW, totalH);
     for (let boil = 0; boil < BOIL_FRAMES; boil++) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, boil * pixelH);
@@ -387,16 +412,32 @@ function bakeBoilAtlasTexture(
       drawFrame(ctx, boil);
       ctx.restore();
     }
+    const imgData = ctx.getImageData(0, 0, pixelW, totalH);
+    const tex = new THREE.DataTexture(
+      new Uint8ClampedArray(imgData.data),
+      pixelW,
+      totalH,
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType
+    );
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.flipY = true;
+    tex.premultiplyAlpha = true;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.premultiplyAlpha = true;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
+  const fallback = new THREE.CanvasTexture(canvas);
+  fallback.colorSpace = THREE.NoColorSpace;
+  fallback.premultiplyAlpha = true;
+  fallback.minFilter = THREE.LinearFilter;
+  fallback.magFilter = THREE.LinearFilter;
+  fallback.generateMipmaps = false;
+  fallback.needsUpdate = true;
+  return fallback;
 }
 
 function rectToWebGlUv(
@@ -423,7 +464,7 @@ function drawScribbleCardCanvas(
   height: number,
   dpr: number,
   color: string
-): THREE.CanvasTexture {
+): THREE.Texture {
   return bakeBoilAtlasTexture(width, height, dpr, (ctx, boil) => {
     ctx.translate(width * 0.5, height * 0.5);
     ctx.rotate((-7 * Math.PI) / 180);
@@ -535,8 +576,11 @@ export function buildRealMagicVariations(
       });
 
     return {
-      texA: drawVariant(CLASSIC_PAINT_THEME.scriptColor),
-      texB: drawVariant(DIET_PAINT_THEME.scriptColor),
+      texByReality: {
+        classic: drawVariant(CLASSIC_PAINT_THEME.scriptColor),
+        diet: drawVariant(DIET_PAINT_THEME.scriptColor),
+        zero: drawVariant(ZERO_PAINT_THEME.scriptColor),
+      },
       rows: 1,
     };
   });
@@ -614,8 +658,11 @@ export function buildTryCtaVariations(
       });
 
     return {
-      texA: drawVariant(CLASSIC_PAINT_THEME.inkPrimary),
-      texB: drawVariant(DIET_PAINT_THEME.inkPrimary),
+      texByReality: {
+        classic: drawVariant(CLASSIC_PAINT_THEME.inkPrimary),
+        diet: drawVariant(DIET_PAINT_THEME.inkPrimary),
+        zero: drawVariant(ZERO_PAINT_THEME.inkPrimary),
+      },
       rows: spec.lines.length,
     };
   });
@@ -660,24 +707,35 @@ export function buildScribbleCopyVariations(
   const boxTop = rect.top + rect.height * 0.5 - boxH * 0.5;
 
   const variations: BakedScribbleVariation[] = SCRIBBLE_COPY_VARIATIONS.map((spec) => ({
-    texA: drawScribbleCardCanvas(
-      spec,
-      letterHeightPx,
-      lineHeightPx,
-      boxW,
-      boxH,
-      dpr,
-      CLASSIC_PAINT_THEME.inkPrimary
-    ),
-    texB: drawScribbleCardCanvas(
-      spec,
-      letterHeightPx,
-      lineHeightPx,
-      boxW,
-      boxH,
-      dpr,
-      DIET_PAINT_THEME.inkPrimary
-    ),
+    texByReality: {
+      classic: drawScribbleCardCanvas(
+        spec,
+        letterHeightPx,
+        lineHeightPx,
+        boxW,
+        boxH,
+        dpr,
+        CLASSIC_PAINT_THEME.inkPrimary
+      ),
+      diet: drawScribbleCardCanvas(
+        spec,
+        letterHeightPx,
+        lineHeightPx,
+        boxW,
+        boxH,
+        dpr,
+        DIET_PAINT_THEME.inkPrimary
+      ),
+      zero: drawScribbleCardCanvas(
+        spec,
+        letterHeightPx,
+        lineHeightPx,
+        boxW,
+        boxH,
+        dpr,
+        ZERO_PAINT_THEME.inkPrimary
+      ),
+    },
     rows: spec.lines.length,
   }));
 

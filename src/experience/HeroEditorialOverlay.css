@@ -28,6 +28,7 @@
   --ink-primary: #14171f;
   --ink-muted: rgba(20, 23, 31, 0.84);
   --ink-faint: rgba(20, 23, 31, 0.30);
+  --headline-accent: #14171f;
   --logo-color: #d60012;
   --script-accent: #14171f;
   --pill-border: rgba(20, 23, 31, 0.48);
@@ -37,6 +38,22 @@
   --surface-popover: rgba(240, 242, 246, 0.96);
   --surface-popover-border: rgba(20, 23, 31, 0.14);
   --focus-ring: #c80010;
+}
+
+.hero-overlay-root[data-reality='zero'] {
+  --ink-primary: #f5f2eb;
+  --ink-muted: rgba(245, 242, 235, 0.84);
+  --ink-faint: rgba(245, 242, 235, 0.32);
+  --headline-accent: #f40009;
+  --logo-color: #f40009;
+  --script-accent: #f5f2eb;
+  --pill-border: rgba(245, 242, 235, 0.56);
+  --pill-hover-bg: rgba(244, 0, 9, 0.16);
+  --dot-active: #f40009;
+  --dot-ring: rgba(244, 0, 9, 0.56);
+  --surface-popover: rgba(12, 12, 16, 0.95);
+  --surface-popover-border: rgba(255, 255, 255, 0.16);
+  --focus-ring: #f40009;
 }
 
 /* When pixel-masked GPU compositor renders the dual-reality typography layers cleanly,
@@ -285,6 +302,10 @@
 .hero-headline-line {
   display: inline-block;
   white-space: nowrap;
+}
+
+.hero-headline-line--accent {
+  color: var(--headline-accent, var(--ink-primary));
 }
 
 .hero-script-wrap {

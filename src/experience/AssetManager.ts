@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { TextureTier } from './types';
+import type { RealityId, TextureTier } from './types';
 
 export interface LoadedAssets {
   canonicalGeometry: THREE.BufferGeometry;
@@ -11,6 +11,11 @@ export interface LoadedAssets {
     metallicRoughness: THREE.Texture;
   };
   texturesB: {
+    diffuse: THREE.Texture;
+    normal: THREE.Texture;
+    metallicRoughness: THREE.Texture;
+  };
+  texturesC: {
     diffuse: THREE.Texture;
     normal: THREE.Texture;
     metallicRoughness: THREE.Texture;
@@ -84,16 +89,18 @@ export class AssetManager {
     // Load textures according to tier
     const texturesA = this.loadProductTextures('classic', tier);
     const texturesB = this.loadProductTextures('diet', tier);
+    const texturesC = this.loadProductTextures('zero', tier);
 
     return {
       canonicalGeometry: geom,
       canDimensions: dims,
       texturesA,
       texturesB,
+      texturesC,
     };
   }
 
-  public loadProductTextures(product: 'classic' | 'diet', tier: TextureTier) {
+  public loadProductTextures(product: RealityId, tier: TextureTier) {
     if (tier === '4k') {
       return {
         diffuse: this.getTexture(`/textures/4k/coke_${product}_diffuse_4k.png`, true),

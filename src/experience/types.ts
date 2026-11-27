@@ -1,10 +1,14 @@
 import type { FluidConfig, FluidDebugMode, FluidTelemetry } from '../fluid/types';
 
+export type RealityId = 'classic' | 'diet' | 'zero';
+export const REALITY_CYCLE: ReadonlyArray<RealityId> = ['classic', 'diet', 'zero'] as const;
+
 export type CompositorMode =
   | 'fluid-composite'
   | 'composite'
   | 'reality-a'
   | 'reality-b'
+  | 'reality-c'
   | 'side-by-side'
   | 'organic-mask'
   | 'debug-reveal-mask'
@@ -27,8 +31,8 @@ export type TransitionPhase =
 
 export interface TransitionState {
   phase: TransitionPhase;
-  coverage: number; // 0.0 to 1.0 (fraction of viewport revealing Reality B)
-  dominantReality: 'classic' | 'diet';
+  coverage: number; // 0.0 to 1.0 (fraction of viewport revealing Portal Reality)
+  dominantReality: RealityId;
   isTransitioning: boolean; // true if coverage is actively changing
   coverageVelocity: number; // dCoverage/dt per second
 }

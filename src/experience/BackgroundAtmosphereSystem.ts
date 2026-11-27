@@ -1,5 +1,55 @@
 import * as THREE from 'three';
-import type { CompositorMode } from './types';
+import type { CompositorMode, RealityId } from './types';
+
+interface WavePaletteSpec {
+  deepShadow: THREE.Vector3;
+  midSilk: THREE.Vector3;
+  richLit: THREE.Vector3;
+  crestGlow: THREE.Vector3;
+  specPow: number;
+  crestScale: number;
+  crestHaloWeight: number;
+  floorMin: number;
+}
+
+const WAVE_PALETTES: Record<RealityId, WavePaletteSpec> = {
+  classic: {
+    deepShadow: new THREE.Vector3(0.12, 0.002, 0.008),
+    midSilk: new THREE.Vector3(0.49, 0.010, 0.032),
+    richLit: new THREE.Vector3(0.77, 0.024, 0.056),
+    crestGlow: new THREE.Vector3(0.95, 0.072, 0.095),
+    specPow: 18.0,
+    crestScale: 0.65,
+    crestHaloWeight: 0.35,
+    floorMin: 0.62,
+  },
+  diet: {
+    deepShadow: new THREE.Vector3(0.45, 0.47, 0.495),
+    midSilk: new THREE.Vector3(0.65, 0.67, 0.695),
+    richLit: new THREE.Vector3(0.79, 0.805, 0.825),
+    crestGlow: new THREE.Vector3(0.89, 0.90, 0.915),
+    specPow: 24.0,
+    crestScale: 0.20,
+    crestHaloWeight: 0.16,
+    floorMin: 0.88,
+  },
+  zero: {
+    deepShadow: new THREE.Vector3(0.012, 0.010, 0.011),
+    midSilk: new THREE.Vector3(0.030, 0.026, 0.028),
+    richLit: new THREE.Vector3(0.056, 0.048, 0.050),
+    crestGlow: new THREE.Vector3(0.46, 0.022, 0.036),
+    specPow: 24.0,
+    crestScale: 0.48,
+    crestHaloWeight: 0.28,
+    floorMin: 0.56,
+  },
+};
+
+const WAVE_GROUP_LABELS: Record<RealityId, { group: string; prefix: string }> = {
+  classic: { group: 'SilkWaveBackdrop_RealityA', prefix: 'SilkWaveA' },
+  diet: { group: 'PlatinumWaveBackdrop_RealityB', prefix: 'PlatinumWaveB' },
+  zero: { group: 'ObsidianWaveBackdrop_RealityC', prefix: 'ObsidianWaveC' },
+};
 
 interface WaveFoldSpec {
   zBase: number;
@@ -99,7 +149,14 @@ const WAVE_VERTEX_SHADER = /* glsl */ `
 `;
 
 const WAVE_FRAGMENT_SHADER = /* glsl */ `
-  uniform float uIsDiet;
+  uniform vec3 uDeepShadow;
+  uniform vec3 uMidSilk;
+  uniform vec3 uRichLit;
+  uniform vec3 uCrestGlow;
+  uniform float uSpecPow;
+  uniform float uCrestScale;
+  uniform float uCrestHaloWeight;
+  uniform float uFloorMin;
   uniform float uLayerDepthGain;
 
   varying vec2 vUv;
@@ -129,7 +186,7 @@ const WAVE_FRAGMENT_SHADER = /* glsl */ `
     float sweepHighlight = 0.22 + 0.78 * smoothstep(-2.4, 2.2, vWorldPos.x);
 
     vec3 halfVec = normalize(keyDir + V);
-    float satinSpec = pow(max(dot(N, halfVec), 0.0), mix(18.0, 24.0, uIsDiet));
+    float satinSpec = pow(max(dot(N, halfVec), 0.0), uSpecPow);
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.1);
     float crestCatch = (satinSpec * 0.34 + fresnel * ridgeMask * 0.42) * sweepHighlight;
 
@@ -146,34 +203,15 @@ const WAVE_FRAGMENT_SHADER = /* glsl */ `
       (0.28 + 0.54 * wrapDiffuse + 0.18 * fillBounce) *
       skirtValleyShade *
       mix(0.76, 1.16, haloBoost) *
-      mix(mix(0.62, 0.88, uIsDiet), 1.0, floorDarken) *
+      mix(uFloorMin, 1.0, floorDarken) *
       sideVignette *
       uLayerDepthGain;
 
-    vec3 col;
-    if (uIsDiet < 0.5) {
-      // Reality A: Deep Coca-Cola Crimson Satin (pure red catchlights, zero faded pink)
-      vec3 deepShadow = vec3(0.12, 0.002, 0.008);
-      vec3 midSilk    = vec3(0.49, 0.010, 0.032);
-      vec3 richLit    = vec3(0.77, 0.024, 0.056);
-      vec3 crestGlow  = vec3(0.95, 0.072, 0.095);
+    vec3 col = mix(uDeepShadow, uMidSilk, smoothstep(0.15, 0.55, lightEnergy));
+    col = mix(col, uRichLit, smoothstep(0.49, 0.95, lightEnergy));
+    col += uCrestGlow * crestCatch * (uCrestScale + uCrestHaloWeight * haloBoost);
 
-      col = mix(deepShadow, midSilk, smoothstep(0.14, 0.54, lightEnergy));
-      col = mix(col, richLit, smoothstep(0.48, 0.94, lightEnergy));
-      col += crestGlow * crestCatch * (0.65 + 0.35 * haloBoost);
-    } else {
-      // Reality B: Crisp matte-architectural off-white / pale silver studio folds (clean matte shade, zero shiny white glares!)
-      vec3 shadowPlatinum = vec3(0.45, 0.47, 0.495);
-      vec3 midPlatinum    = vec3(0.65, 0.67, 0.695);
-      vec3 brightSilver   = vec3(0.79, 0.805, 0.825);
-      vec3 crestSheen     = vec3(0.89, 0.90, 0.915);
-
-      col = mix(shadowPlatinum, midPlatinum, smoothstep(0.16, 0.56, lightEnergy));
-      col = mix(col, brightSilver, smoothstep(0.50, 0.96, lightEnergy));
-      col += crestSheen * crestCatch * (0.20 + 0.16 * haloBoost);
-    }
-
-    float filmGrain = (hash12(vUv * 950.0) - 0.5) * 0.010;
+    float filmGrain = (hash12(vUv * 950.0) - 0.5) * 0.008;
     col = max(vec3(0.0), col + filmGrain);
 
     // Keep the sculpted crest crisp & solid; fade ONLY the bottom floor skirt & tucked-back lip
@@ -227,7 +265,7 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
 
 const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
-  uniform float uIsDiet;
+  uniform float uParticleMode;
 
   varying float vAlpha;
   varying float vPhase;
@@ -238,32 +276,34 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float r = length(p);
     if (r > 1.0) discard;
 
-    if (uIsDiet < 0.5) {
-      // Reality A: Subtle carbonation micro-bubbles
-      float outerRing = smoothstep(1.0, 0.68, r) * smoothstep(0.32, 0.78, r);
-      float body = smoothstep(1.0, 0.15, r) * 0.22;
-      float glintDist = length(p - vec2(-0.32, 0.34));
-      float glint = smoothstep(0.34, 0.04, glintDist) * 0.85;
-      float bokeh = smoothstep(1.0, 0.2, r) * (0.30 + 0.30 * vDepthNorm);
-      float shape = mix(outerRing * 0.80 + body + glint, bokeh, vDepthNorm * 0.65);
+    // Shared crisp carbonation bubble anatomy across all 3 worlds
+    float outerRing = smoothstep(1.0, 0.66, r) * smoothstep(0.30, 0.76, r);
+    float body = smoothstep(1.0, 0.15, r) * 0.24;
+    float glintDist = length(p - vec2(-0.32, 0.34));
+    float glint = smoothstep(0.36, 0.04, glintDist) * 0.90;
+    float bokeh = smoothstep(1.0, 0.2, r) * (0.32 + 0.30 * vDepthNorm);
+    float shape = mix(outerRing * 0.85 + body + glint, bokeh, vDepthNorm * 0.55);
 
+    if (uParticleMode < 0.5) {
+      // Reality A (Classic): Warm luminous carbonation bubbles on crimson
       vec3 bubbleCol = mix(vec3(1.0, 0.82, 0.78), vec3(1.0, 0.96, 0.94), glint + outerRing * 0.5);
-      float alpha = shape * vAlpha * 0.30;
+      float alpha = shape * vAlpha * 0.34;
+      if (alpha < 0.012) discard;
+      gl_FragColor = vec4(bubbleCol, alpha);
+    } else if (uParticleMode < 1.5) {
+      // Reality B (Diet): Crisp crimson-accented bubble rings with white specular glints (NormalBlending for silver contrast)
+      vec3 rimCol = vec3(0.86, 0.04, 0.12);
+      vec3 glintCol = vec3(1.0, 0.98, 0.98);
+      vec3 bubbleCol = mix(rimCol, glintCol, clamp(glint * 1.10 + body * 0.40, 0.0, 1.0));
+      float alpha = shape * vAlpha * 0.56;
       if (alpha < 0.012) discard;
       gl_FragColor = vec4(bubbleCol, alpha);
     } else {
-      // Reality B: Subtle icy diamond sparkles
-      float twinkle = 0.65 + 0.35 * sin(uTime * 2.2 + vPhase * 12.0);
-      float starCross = exp(-abs(p.x) * 8.0) * exp(-abs(p.y) * 2.2)
-                      + exp(-abs(p.y) * 8.0) * exp(-abs(p.x) * 2.2);
-      float core = smoothstep(0.65, 0.0, r) * 0.50;
-      float bokeh = smoothstep(1.0, 0.25, r) * 0.30;
-      float shape = mix(starCross * 0.70 + core, bokeh, vDepthNorm * 0.7) * twinkle;
-
-      vec3 iceCol = mix(vec3(0.90, 0.93, 0.97), vec3(1.0, 1.0, 1.0), core);
-      float alpha = shape * vAlpha * 0.32;
+      // Reality C (Zero): Vivid crimson-rimmed carbonation bubbles with bright glints on deep black
+      vec3 bubbleCol = mix(vec3(0.98, 0.08, 0.14), vec3(1.0, 0.92, 0.92), clamp(glint * 0.95 + outerRing * 0.28, 0.0, 1.0));
+      float alpha = shape * vAlpha * 0.56;
       if (alpha < 0.012) discard;
-      gl_FragColor = vec4(iceCol, alpha);
+      gl_FragColor = vec4(bubbleCol, alpha);
     }
   }
 `;
@@ -324,16 +364,20 @@ function createWaveFoldGeometry(spec: WaveFoldSpec): THREE.BufferGeometry {
 export class BackgroundAtmosphereSystem {
   public readonly groupA: THREE.Group;
   public readonly groupB: THREE.Group;
+  public readonly groupC: THREE.Group;
 
   private readonly waveGroupA: THREE.Group;
   private readonly waveGroupB: THREE.Group;
+  private readonly waveGroupC: THREE.Group;
   private readonly waveMaterials: THREE.ShaderMaterial[] = [];
 
   private readonly particlesA: THREE.Points;
   private readonly particlesB: THREE.Points;
+  private readonly particlesC: THREE.Points;
   private readonly particleGeo: THREE.BufferGeometry;
   private readonly particleMatA: THREE.ShaderMaterial;
   private readonly particleMatB: THREE.ShaderMaterial;
+  private readonly particleMatC: THREE.ShaderMaterial;
   private readonly geometriesToDispose: THREE.BufferGeometry[] = [];
   private readonly materialsToDispose: THREE.Material[] = [];
 
@@ -356,68 +400,50 @@ export class BackgroundAtmosphereSystem {
     this.groupB = new THREE.Group();
     this.groupB.name = 'BackgroundAtmosphere_RealityB';
 
-    // 1. Shared Crisp Sculpted Folds: Crimson Silk (A) <-> Brushed Platinum (B)
+    this.groupC = new THREE.Group();
+    this.groupC.name = 'BackgroundAtmosphere_RealityC';
+
+    // 1. Shared Crisp Sculpted Folds: Crimson Silk (A) <-> Brushed Platinum (B) <-> Obsidian Carbon (C)
     const sharedGeos = SHARED_WAVE_SPECS.map((spec) => {
       const geo = createWaveFoldGeometry(spec);
       this.geometriesToDispose.push(geo);
       return geo;
     });
 
-    this.waveGroupA = this.buildWaveLayerGroup(
-      SHARED_WAVE_SPECS,
-      sharedGeos,
-      false,
-      'SilkWaveBackdrop_RealityA',
-      'SilkWaveA'
-    );
-    this.waveGroupB = this.buildWaveLayerGroup(
-      SHARED_WAVE_SPECS,
-      sharedGeos,
-      true,
-      'PlatinumWaveBackdrop_RealityB',
-      'PlatinumWaveB'
-    );
+    this.waveGroupA = this.buildWaveLayerGroup(SHARED_WAVE_SPECS, sharedGeos, 'classic');
+    this.waveGroupB = this.buildWaveLayerGroup(SHARED_WAVE_SPECS, sharedGeos, 'diet');
+    this.waveGroupC = this.buildWaveLayerGroup(SHARED_WAVE_SPECS, sharedGeos, 'zero');
 
     this.groupA.add(this.waveGroupA);
     this.groupB.add(this.waveGroupB);
+    this.groupC.add(this.waveGroupC);
 
-    // 2. Subtle Rising Carbonation Bubbles (A) <-> Icy Diamond Sparkles (B)
+    // 2. Subtle Rising Carbonation Bubbles (A) <-> Icy Diamond Sparkles (B) <-> Ruby Micro-Embers (C)
     this.particleGeo = this.createParticleGeometry();
     this.geometriesToDispose.push(this.particleGeo);
 
-    this.particleMatA = new THREE.ShaderMaterial({
-      name: 'CarbonationBubbles_RealityA_Mat',
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
-      uniforms: {
-        uTime: { value: 0 },
-        uPixelRatio: { value: pixelRatio },
-        uPointerOffset: { value: new THREE.Vector2(0, 0) },
-        uIsDiet: { value: 0.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    });
+    const createParticleMat = (name: string, modeVal: number, blending: THREE.Blending) =>
+      new THREE.ShaderMaterial({
+        name,
+        vertexShader: PARTICLE_VERTEX_SHADER,
+        fragmentShader: PARTICLE_FRAGMENT_SHADER,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: pixelRatio },
+          uPointerOffset: { value: new THREE.Vector2(0, 0) },
+          uParticleMode: { value: modeVal },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending,
+        toneMapped: false,
+      });
 
-    this.particleMatB = new THREE.ShaderMaterial({
-      name: 'IceSparkles_RealityB_Mat',
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
-      uniforms: {
-        uTime: { value: 0 },
-        uPixelRatio: { value: pixelRatio },
-        uPointerOffset: { value: new THREE.Vector2(0, 0) },
-        uIsDiet: { value: 1.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    });
+    this.particleMatA = createParticleMat('CarbonationBubbles_RealityA_Mat', 0.0, THREE.AdditiveBlending);
+    this.particleMatB = createParticleMat('DietBubbles_RealityB_Mat', 1.0, THREE.NormalBlending);
+    this.particleMatC = createParticleMat('ZeroBubbles_RealityC_Mat', 2.0, THREE.AdditiveBlending);
 
-    this.materialsToDispose.push(this.particleMatA, this.particleMatB);
+    this.materialsToDispose.push(this.particleMatA, this.particleMatB, this.particleMatC);
 
     this.particlesA = new THREE.Points(this.particleGeo, this.particleMatA);
     this.particlesA.name = 'Bubbles_RealityA';
@@ -431,19 +457,26 @@ export class BackgroundAtmosphereSystem {
     this.particlesB.frustumCulled = false;
     this.particlesB.userData.excludeFromReflection = true;
 
+    this.particlesC = new THREE.Points(this.particleGeo, this.particleMatC);
+    this.particlesC.name = 'Embers_RealityC';
+    this.particlesC.renderOrder = -15;
+    this.particlesC.frustumCulled = false;
+    this.particlesC.userData.excludeFromReflection = true;
+
     this.groupA.add(this.particlesA);
     this.groupB.add(this.particlesB);
+    this.groupC.add(this.particlesC);
   }
 
   private buildWaveLayerGroup(
     specs: ReadonlyArray<WaveFoldSpec>,
     geometries: ReadonlyArray<THREE.BufferGeometry>,
-    isDiet: boolean,
-    groupName: string,
-    meshPrefix: string
+    reality: RealityId
   ): THREE.Group {
+    const labels = WAVE_GROUP_LABELS[reality];
+    const palette = WAVE_PALETTES[reality];
     const group = new THREE.Group();
-    group.name = groupName;
+    group.name = labels.group;
     // Prevent backdrop wave folds from casting diagonal streaks across the floor reflector
     group.userData.excludeFromReflection = true;
 
@@ -452,12 +485,19 @@ export class BackgroundAtmosphereSystem {
       const geo = geometries[i];
 
       const mat = new THREE.ShaderMaterial({
-        name: `${meshPrefix}_${i}_Mat`,
+        name: `${labels.prefix}_${i}_Mat`,
         vertexShader: WAVE_VERTEX_SHADER,
         fragmentShader: WAVE_FRAGMENT_SHADER,
         uniforms: {
           uWaveTime: { value: 0 },
-          uIsDiet: { value: isDiet ? 1.0 : 0.0 },
+          uDeepShadow: { value: palette.deepShadow.clone() },
+          uMidSilk: { value: palette.midSilk.clone() },
+          uRichLit: { value: palette.richLit.clone() },
+          uCrestGlow: { value: palette.crestGlow.clone() },
+          uSpecPow: { value: palette.specPow },
+          uCrestScale: { value: palette.crestScale },
+          uCrestHaloWeight: { value: palette.crestHaloWeight },
+          uFloorMin: { value: palette.floorMin },
           uLayerDepthGain: { value: spec.layerDepthGain },
           uMotionAmpY: { value: spec.motionAmpY },
           uMotionAmpZ: { value: spec.motionAmpZ },
@@ -472,7 +512,7 @@ export class BackgroundAtmosphereSystem {
       this.waveMaterials.push(mat);
 
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = `${meshPrefix}_${i}`;
+      mesh.name = `${labels.prefix}_${i}`;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       // Sorted strictly back-to-front (-30, -20) after Cyclorama (-100) and before WetFloor (-10)
@@ -528,6 +568,7 @@ export class BackgroundAtmosphereSystem {
   public setPixelRatio(dpr: number): void {
     this.particleMatA.uniforms.uPixelRatio.value = dpr;
     this.particleMatB.uniforms.uPixelRatio.value = dpr;
+    this.particleMatC.uniforms.uPixelRatio.value = dpr;
   }
 
   public update(deltaSec: number, mode: CompositorMode): void {
@@ -537,11 +578,13 @@ export class BackgroundAtmosphereSystem {
     if (isDiagnosticMode) {
       this.groupA.visible = false;
       this.groupB.visible = false;
+      this.groupC.visible = false;
       return;
     }
 
     this.groupA.visible = true;
     this.groupB.visible = true;
+    this.groupC.visible = true;
 
     const dt = Math.min(Math.max(deltaSec, 0), 0.05);
     const motionRate = this.reducedMotion ? 0.15 : 1.0;
@@ -561,12 +604,16 @@ export class BackgroundAtmosphereSystem {
     const py = this.pointerSmoothedY * -0.03;
     this.waveGroupA.position.set(px, py, 0);
     this.waveGroupB.position.set(px, py, 0);
+    this.waveGroupC.position.set(px, py, 0);
 
     this.particleMatA.uniforms.uTime.value = t;
     this.particleMatA.uniforms.uPointerOffset.value.set(this.pointerSmoothedX, this.pointerSmoothedY);
 
     this.particleMatB.uniforms.uTime.value = t;
     this.particleMatB.uniforms.uPointerOffset.value.set(this.pointerSmoothedX, this.pointerSmoothedY);
+
+    this.particleMatC.uniforms.uTime.value = t;
+    this.particleMatC.uniforms.uPointerOffset.value.set(this.pointerSmoothedX, this.pointerSmoothedY);
   }
 
   public dispose(): void {

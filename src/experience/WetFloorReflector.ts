@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RealityId } from './types';
 
 const WET_FLOOR_VERTEX_SHADER = /* glsl */ `
   uniform mat4 uTextureMatrix;
@@ -18,7 +19,8 @@ const WET_FLOOR_VERTEX_SHADER = /* glsl */ `
 const WET_FLOOR_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D tReflection;
   uniform float uTime;
-  uniform float uIsDiet;
+  uniform vec3 uGlintTint;
+  uniform float uReflectStrength;
   uniform vec2 uTexelSize;
 
   varying vec4 vProjUv;
@@ -76,12 +78,11 @@ const WET_FLOOR_FRAGMENT_SHADER = /* glsl */ `
     // Subtle wet-droplet micro-specular glints around the can base
     float dropletNoise = valueNoise(xz * 26.0);
     float glintMask = smoothstep(0.78, 0.94, dropletNoise) * exp(-radialDist * 1.15);
-    vec3 glintTint = mix(vec3(0.95, 0.22, 0.24), vec3(0.85, 0.92, 1.0), uIsDiet);
 
     // Rich glossy reflection strength falling off gracefully away from base
-    float reflectionAlpha = refl.a * mask * (0.48 + 0.14 * smoothstep(1.2, 0.0, radialDist));
-    vec3 finalRgb = refl.rgb + glintTint * glintMask * 0.22;
-    float finalAlpha = clamp(reflectionAlpha + glintMask * 0.14 * mask, 0.0, 0.65);
+    float reflectionAlpha = refl.a * mask * (uReflectStrength + 0.14 * smoothstep(1.2, 0.0, radialDist));
+    vec3 finalRgb = refl.rgb + uGlintTint * glintMask * 0.22;
+    float finalAlpha = clamp(reflectionAlpha + glintMask * 0.14 * mask, 0.0, 0.68);
 
     if (finalAlpha < 0.008) discard;
     gl_FragColor = vec4(finalRgb, finalAlpha);
@@ -90,9 +91,22 @@ const WET_FLOOR_FRAGMENT_SHADER = /* glsl */ `
 
 export interface WetFloorReflectorOptions {
   floorY: number;
-  isDiet: boolean;
+  reality?: RealityId;
+  isDiet?: boolean;
   resolution?: number;
 }
+
+const WET_FLOOR_GLINT_TINTS: Record<RealityId, THREE.Vector3> = {
+  classic: new THREE.Vector3(0.95, 0.22, 0.24),
+  diet: new THREE.Vector3(0.85, 0.92, 1.0),
+  zero: new THREE.Vector3(0.96, 0.14, 0.20),
+};
+
+const WET_FLOOR_REFLECT_STRENGTH: Record<RealityId, number> = {
+  classic: 0.48,
+  diet: 0.48,
+  zero: 0.56,
+};
 
 /**
  * Lightweight Planar Wet-Floor Reflection Surface.
@@ -122,6 +136,7 @@ export class WetFloorReflector extends THREE.Mesh<THREE.PlaneGeometry, THREE.Sha
 
   constructor(options: WetFloorReflectorOptions) {
     const res = options.resolution ?? 512;
+    const reality: RealityId = options.reality ?? (options.isDiet ? 'diet' : 'classic');
     const geometry = new THREE.PlaneGeometry(8.5, 6.5);
 
     const renderTarget = new THREE.WebGLRenderTarget(res, res, {
@@ -136,14 +151,15 @@ export class WetFloorReflector extends THREE.Mesh<THREE.PlaneGeometry, THREE.Sha
     });
 
     const material = new THREE.ShaderMaterial({
-      name: options.isDiet ? 'WetFloorReflection_Diet_Mat' : 'WetFloorReflection_Classic_Mat',
+      name: `WetFloorReflection_${reality}_Mat`,
       vertexShader: WET_FLOOR_VERTEX_SHADER,
       fragmentShader: WET_FLOOR_FRAGMENT_SHADER,
       uniforms: {
         tReflection: { value: renderTarget.texture },
         uTextureMatrix: { value: new THREE.Matrix4() },
         uTime: { value: 0 },
-        uIsDiet: { value: options.isDiet ? 1.0 : 0.0 },
+        uGlintTint: { value: WET_FLOOR_GLINT_TINTS[reality].clone() },
+        uReflectStrength: { value: WET_FLOOR_REFLECT_STRENGTH[reality] },
         uTexelSize: { value: new THREE.Vector2(1 / res, 1 / res) },
       },
       transparent: true,
@@ -156,7 +172,7 @@ export class WetFloorReflector extends THREE.Mesh<THREE.PlaneGeometry, THREE.Sha
     this.renderTarget = renderTarget;
     this.material.uniforms.uTextureMatrix.value = this.textureMatrix;
 
-    this.name = options.isDiet ? 'WetFloorReflector_Diet' : 'WetFloorReflector_Classic';
+    this.name = `WetFloorReflector_${reality}`;
     this.rotation.x = -Math.PI / 2;
     this.position.set(0, options.floorY, 0.25);
     this.renderOrder = -10;

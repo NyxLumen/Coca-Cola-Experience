@@ -73,6 +73,8 @@ export class FluidSimulation {
   // Idle state (Lando-inspired curved Bezier path + trailing metaball chain)
   private idleTime: number = 0;
   private lastCycleIndex: number = -1;
+  private idleCycleOffset: number = Math.floor(Math.random() * 1024);
+  private idleVerticalPhase: number = Math.random();
   private idleTrail: Array<{ x: number; y: number }> = [];
   private idleTrailColors: THREE.Color[] = Array.from({ length: 5 }, () => new THREE.Color());
   private pointerHasMoved: boolean = false;
@@ -237,9 +239,11 @@ export class FluidSimulation {
       const cycleProgress = (this.idleTime % cycleDuration) / cycleDuration;
 
       // Pick side/diagonal entry angles (avoiding straight top/bottom where the tall can sits)
-      // Alternates left/right sides with golden-ratio vertical variation
-      const side = cycleIndex % 2 === 0 ? 1 : -1;
-      const verticalSpread = (((cycleIndex * 0.6180339887) % 1) * 2 - 1) * 0.85; // [-0.85, 0.85] rad (~±49°)
+      // Randomizes start origin on initial load and after every transition, then alternates cleanly
+      const effectiveCycle = cycleIndex + this.idleCycleOffset;
+      const side = effectiveCycle % 2 === 0 ? 1 : -1;
+      const verticalSpread =
+        ((((effectiveCycle * 0.6180339887 + this.idleVerticalPhase) % 1) * 2 - 1) * 0.85); // [-0.85, 0.85] rad (~±49°)
       const entryAngle = (side > 0 ? 0 : Math.PI) + verticalSpread;
       const exitAngle = entryAngle + Math.PI + (verticalSpread * -0.4);
 
@@ -254,7 +258,7 @@ export class FluidSimulation {
       const dirLen = Math.hypot(dirX, dirY) || 1.0;
       const perpX = -dirY / dirLen;
       const perpY = dirX / dirLen;
-      const curveSign = ((cycleIndex >> 1) % 2 === 0) ? 1 : -1;
+      const curveSign = ((effectiveCycle >> 1) % 2 === 0) ? 1 : -1;
 
       // Asymmetric S-curve control points sweeping smoothly across the can
       const p1x = p0x + dirX * 0.33 + perpX * 0.17 * curveSign;
@@ -614,6 +618,8 @@ export class FluidSimulation {
     this.idleTrail = [];
     this.idleTime = 0;
     this.lastCycleIndex = -1;
+    this.idleCycleOffset = Math.floor(Math.random() * 1024);
+    this.idleVerticalPhase = Math.random();
   }
 
   public renderDebug(

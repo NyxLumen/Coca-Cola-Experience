@@ -71,8 +71,10 @@ interface SocketSpec {
 interface AccentSlot {
   groupA: THREE.Group;
   groupB: THREE.Group;
+  groupC: THREE.Group;
   meshA: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   meshB: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  meshC: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   active: boolean;
   age: number;
   duration: number;
@@ -958,6 +960,7 @@ function easeInOutCubic(t: number): number {
 export class ScribbleAccentSystem {
   public readonly groupA: THREE.Group;
   public readonly groupB: THREE.Group;
+  public readonly groupC: THREE.Group;
 
   private readonly brushAtlas: THREE.CanvasTexture;
   private readonly motifGeometries: Map<ScribbleMotifId, THREE.BufferGeometry> = new Map();
@@ -986,9 +989,10 @@ export class ScribbleAccentSystem {
   private readonly tmpTiltQuat = new THREE.Quaternion();
   private readonly tmpWorldPos = new THREE.Vector3();
 
-  // Calibrated Dual-Reality Ink Polarities
+  // Calibrated Tri-Reality Ink Polarities
   private readonly colorRealityA = new THREE.Color(0xfaf7f2); // Crisp warm chalk white on crimson
   private readonly colorRealityB = new THREE.Color(0x161a22); // Crisp charcoal ink on platinum silver
+  private readonly colorRealityC = new THREE.Color(0xf5f2eb); // Crisp chalk white on obsidian black
 
   constructor(canDimensions: THREE.Vector3, initialEnabled: boolean = true) {
     this.enabled = initialEnabled;
@@ -1008,6 +1012,9 @@ export class ScribbleAccentSystem {
     this.groupB = new THREE.Group();
     this.groupB.name = 'ScribbleAccents_RealityB';
 
+    this.groupC = new THREE.Group();
+    this.groupC.name = 'ScribbleAccents_RealityC';
+
     this.brushAtlas = createChalkBrushAtlasTexture();
 
     for (const id of Object.keys(MOTIF_SPECS) as ScribbleMotifId[]) {
@@ -1019,22 +1026,22 @@ export class ScribbleAccentSystem {
     for (let i = 0; i < poolSize; i++) {
       const matA = this.createAccentMaterial(this.colorRealityA, 0.95);
       const matB = this.createAccentMaterial(this.colorRealityB, 0.92);
+      const matC = this.createAccentMaterial(this.colorRealityC, 0.94);
 
-      const meshA = new THREE.Mesh(defaultGeom, matA);
-      meshA.name = `ScribbleSlotA_${i}`;
-      meshA.castShadow = false;
-      meshA.receiveShadow = false;
-      meshA.frustumCulled = false;
-      meshA.visible = false;
-      meshA.layers.set(0);
+      const createSlotMesh = (name: string, mat: THREE.ShaderMaterial) => {
+        const mesh = new THREE.Mesh(defaultGeom, mat);
+        mesh.name = name;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.visible = false;
+        mesh.layers.set(0);
+        return mesh;
+      };
 
-      const meshB = new THREE.Mesh(defaultGeom, matB);
-      meshB.name = `ScribbleSlotB_${i}`;
-      meshB.castShadow = false;
-      meshB.receiveShadow = false;
-      meshB.frustumCulled = false;
-      meshB.visible = false;
-      meshB.layers.set(0);
+      const meshA = createSlotMesh(`ScribbleSlotA_${i}`, matA);
+      const meshB = createSlotMesh(`ScribbleSlotB_${i}`, matB);
+      const meshC = createSlotMesh(`ScribbleSlotC_${i}`, matC);
 
       const slotGroupA = new THREE.Group();
       slotGroupA.add(meshA);
@@ -1044,11 +1051,17 @@ export class ScribbleAccentSystem {
       slotGroupB.add(meshB);
       this.groupB.add(slotGroupB);
 
+      const slotGroupC = new THREE.Group();
+      slotGroupC.add(meshC);
+      this.groupC.add(slotGroupC);
+
       this.slots.push({
         groupA: slotGroupA,
         groupB: slotGroupB,
+        groupC: slotGroupC,
         meshA,
         meshB,
+        meshC,
         active: false,
         age: 0,
         duration: 0.95,
@@ -1108,6 +1121,7 @@ export class ScribbleAccentSystem {
       slot.active = false;
       slot.meshA.visible = false;
       slot.meshB.visible = false;
+      slot.meshC.visible = false;
     }
   }
 
@@ -1251,22 +1265,15 @@ export class ScribbleAccentSystem {
     slot.jitterHeightOffset = (this.rng() - 0.5) * 0.06;
 
     const finalScale = socket.scale * slot.jitterScale;
-    slot.meshA.geometry = geom;
-    slot.meshB.geometry = geom;
-    slot.meshA.scale.set(finalScale * socket.mirrorX, finalScale, finalScale);
-    slot.meshB.scale.set(finalScale * socket.mirrorX, finalScale, finalScale);
-
-    slot.meshA.material.uniforms.uSeed.value = slot.seed;
-    slot.meshB.material.uniforms.uSeed.value = slot.seed;
-    slot.meshA.material.uniforms.uWidthScale.value = finalScale;
-    slot.meshB.material.uniforms.uWidthScale.value = finalScale;
-    slot.meshA.material.uniforms.uHead.value = 0;
-    slot.meshB.material.uniforms.uHead.value = 0;
-    slot.meshA.material.uniforms.uTail.value = 0;
-    slot.meshB.material.uniforms.uTail.value = 0;
-
-    slot.meshA.visible = true;
-    slot.meshB.visible = true;
+    for (const mesh of [slot.meshA, slot.meshB, slot.meshC]) {
+      mesh.geometry = geom;
+      mesh.scale.set(finalScale * socket.mirrorX, finalScale, finalScale);
+      mesh.material.uniforms.uSeed.value = slot.seed;
+      mesh.material.uniforms.uWidthScale.value = finalScale;
+      mesh.material.uniforms.uHead.value = 0;
+      mesh.material.uniforms.uTail.value = 0;
+      mesh.visible = true;
+    }
 
     this.totalSpawned++;
     this.lastMotif = motifId;
@@ -1286,11 +1293,13 @@ export class ScribbleAccentSystem {
     if (!this.enabled || isDiagnosticMode) {
       this.groupA.visible = false;
       this.groupB.visible = false;
+      this.groupC.visible = false;
       return;
     }
 
     this.groupA.visible = true;
     this.groupB.visible = true;
+    this.groupC.visible = true;
 
     const dt = Math.min(Math.max(deltaSec, 0), 0.05);
     this.elapsedTime += dt;
@@ -1356,6 +1365,7 @@ export class ScribbleAccentSystem {
         slot.active = false;
         slot.meshA.visible = false;
         slot.meshB.visible = false;
+        slot.meshC.visible = false;
         continue;
       }
 
@@ -1395,14 +1405,14 @@ export class ScribbleAccentSystem {
       slot.groupA.quaternion.copy(finalQuat);
       slot.groupB.position.copy(this.tmpWorldPos);
       slot.groupB.quaternion.copy(finalQuat);
+      slot.groupC.position.copy(this.tmpWorldPos);
+      slot.groupC.quaternion.copy(finalQuat);
 
-      slot.meshA.material.uniforms.uTime.value = this.elapsedTime;
-      slot.meshA.material.uniforms.uHead.value = headProgress;
-      slot.meshA.material.uniforms.uTail.value = tailProgress;
-
-      slot.meshB.material.uniforms.uTime.value = this.elapsedTime;
-      slot.meshB.material.uniforms.uHead.value = headProgress;
-      slot.meshB.material.uniforms.uTail.value = tailProgress;
+      for (const mesh of [slot.meshA, slot.meshB, slot.meshC]) {
+        mesh.material.uniforms.uTime.value = this.elapsedTime;
+        mesh.material.uniforms.uHead.value = headProgress;
+        mesh.material.uniforms.uTail.value = tailProgress;
+      }
     }
   }
 
@@ -1430,6 +1440,7 @@ export class ScribbleAccentSystem {
     for (const slot of this.slots) {
       slot.meshA.material.dispose();
       slot.meshB.material.dispose();
+      slot.meshC.material.dispose();
     }
     this.brushAtlas.dispose();
   }

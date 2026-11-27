@@ -293,17 +293,11 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     // =========================================================================
     // 4. PRESENTATION MODES (Baseline & Clean Density Composite)
     // =========================================================================
-    if (uMode == 1) {
-      // 100% Reality A (Original Coke)
-      vec4 baseA = texture2D(tRealityA, vUv);
-      baseA.rgb = applyDualUi(baseA.rgb, 0.0);
-      gl_FragColor = baseA;
-      return;
-    } else if (uMode == 2) {
-      // 100% Reality B (Diet Coke)
-      vec4 baseB = texture2D(tRealityB, vUv);
-      baseB.rgb = applyDualUi(baseB.rgb, 1.0);
-      gl_FragColor = baseB;
+    if (uMode == 1 || uMode == 2 || uMode == 16) {
+      // 100% Selected Single Reality (Engine binds active single reality to Target A + Base UI)
+      vec4 singleBase = texture2D(tRealityA, vUv);
+      singleBase.rgb = applyDualUi(singleBase.rgb, 0.0);
+      gl_FragColor = singleBase;
       return;
     } else if (uMode == 3) {
       // Side-by-Side Diagnostic Split Screen
@@ -342,18 +336,14 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // Mode 0: Primary Cyclic Fluid-Driven Transition Composite
-    // C = mix(BaseReality, NextReality, RevealMask) + subtle meniscus specular rim
+    // tRealityA / tUiClassic always hold the active Base Reality;
+    // tRealityB / tUiDiet always hold the active Portal Target Reality.
     float clampedMask = clamp(mask, 0.0, 1.0);
-    float isDietBase = step(0.5, uBaseReality);
-    vec4 baseCol = mix(colA, colB, isDietBase);
-    vec4 portalCol = mix(colB, colA, isDietBase);
-
-    vec4 composite = mix(baseCol, portalCol, clampedMask);
+    vec4 composite = mix(colA, colB, clampedMask);
     float meniscusRim = activeBoundary * (0.35 + 0.65 * smoothstep(0.0, 25.0, speed)) * 0.085;
-    composite.rgb += vec3(0.92, 0.96, 1.0) * meniscusRim;
+    composite.rgb += vec3(0.98, 0.96, 0.96) * meniscusRim;
 
-    float effectiveRealityMask = mix(clampedMask, 1.0 - clampedMask, isDietBase);
-    composite.rgb = applyDualUi(composite.rgb, effectiveRealityMask);
+    composite.rgb = applyDualUi(composite.rgb, clampedMask);
     gl_FragColor = composite;
   }
 `;
@@ -524,6 +514,9 @@ export class Compositor {
         break;
       case 'reality-b':
         modeInt = 2;
+        break;
+      case 'reality-c':
+        modeInt = 16;
         break;
       case 'side-by-side':
         modeInt = 3;

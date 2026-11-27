@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AssetManager } from './AssetManager';
 import { RealityA } from './RealityA';
 import { RealityB } from './RealityB';
+import { RealityC } from './RealityC';
 import { Compositor } from './Compositor';
 import { FluidSimulation } from '../fluid/FluidSimulation';
 import { createStudioEnvironmentMap, updateStudioAtmosphere } from './environments';
@@ -14,14 +15,20 @@ import {
   type ScribbleSocketId,
 } from './ScribbleAccentSystem';
 import { BackgroundAtmosphereSystem } from './BackgroundAtmosphereSystem';
-import type { ExperienceConfig, ExperienceTelemetry, TextureTier, TransitionState } from './types';
+import {
+  REALITY_CYCLE,
+  type ExperienceConfig,
+  type ExperienceTelemetry,
+  type RealityId,
+  type TextureTier,
+  type TransitionState,
+} from './types';
+
+export { REALITY_CYCLE, type RealityId };
 
 const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.10, 4.95);
 
-export type RealityId = 'classic' | 'diet';
-export const REALITY_CYCLE: ReadonlyArray<RealityId> = ['classic', 'diet'];
-
-const ZIGZAG_CYCLE_INTERVAL_SEC = 10.0;
+const ZIGZAG_CYCLE_INTERVAL_SEC = 12.0;
 const ZIGZAG_SWEEP_DURATION_SEC = 1.05;
 const ZIGZAG_FILL_START_SEC = 0.94;
 const ZIGZAG_HANDOFF_SEC = 1.55;
@@ -57,12 +64,14 @@ export class ExperienceEngine {
   public assetManager: AssetManager;
   public realityA: RealityA | null = null;
   public realityB: RealityB | null = null;
+  public realityC: RealityC | null = null;
   public compositor: Compositor | null = null;
   public fluidSimulation: FluidSimulation | null = null;
   public scribbleSystem: ScribbleAccentSystem | null = null;
   public atmosphereSystem: BackgroundAtmosphereSystem | null = null;
   public envTextureA: THREE.Texture | null = null;
   public envTextureB: THREE.Texture | null = null;
+  public envTextureC: THREE.Texture | null = null;
 
   public config: ExperienceConfig = {
     mode: 'fluid-composite',
@@ -102,8 +111,7 @@ export class ExperienceEngine {
   private lastPointerNormY: number = 0.5;
   private hasLastPointer: boolean = false;
   private unsubscribeTransition?: () => void;
-  private pendingUiClassic: THREE.Texture | null = null;
-  private pendingUiDiet: THREE.Texture | null = null;
+  private pendingUiTextures: Partial<Record<RealityId, THREE.Texture | null>> = {};
   private pendingUiEnabled: boolean = false;
   private pendingBoilRate: number = 7.5;
   private baseReality: RealityId = 'classic';
@@ -112,16 +120,15 @@ export class ExperienceEngine {
   private zigzagTransition: ZigzagTransitionState | null = null;
   private baseRealityListeners: Array<(reality: RealityId) => void> = [];
   private pendingBrushSlots: Array<{
-    texA: THREE.Texture | null;
-    texB: THREE.Texture | null;
+    textures: Partial<Record<RealityId, THREE.Texture | null>>;
     rectUv: readonly [number, number, number, number];
     rows: number;
     head: number;
     tail: number;
   }> = [
-    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 1, head: 0, tail: 0 },
-    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 3, head: 0, tail: 0 },
-    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 4, head: 0, tail: 0 },
+    { textures: {}, rectUv: [0, 0, 0, 0], rows: 1, head: 0, tail: 0 },
+    { textures: {}, rectUv: [0, 0, 0, 0], rows: 3, head: 0, tail: 0 },
+    { textures: {}, rectUv: [0, 0, 0, 0], rows: 4, head: 0, tail: 0 },
   ];
 
   constructor(
@@ -327,6 +334,7 @@ export class ExperienceEngine {
     // Generate Dedicated Campaign PMREM Studio Environments
     this.envTextureA = createStudioEnvironmentMap(this.renderer, 'classic');
     this.envTextureB = createStudioEnvironmentMap(this.renderer, 'diet');
+    this.envTextureC = createStudioEnvironmentMap(this.renderer, 'zero');
 
     try {
       const assets = await this.assetManager.loadAll(this.config.textureTier);
@@ -350,49 +358,67 @@ export class ExperienceEngine {
         this.envTextureB
       );
 
-      // Dual-Reality Living Scribble Accent System
+      // Instantiate Reality C (Coke Zero Sugar) with High-Contrast Dark Obsidian Reflections
+      this.realityC = new RealityC(
+        assets.canonicalGeometry,
+        assets.texturesC,
+        this.envTextureC
+      );
+
+      // Tri-Reality Living Scribble Accent System
       this.scribbleSystem = new ScribbleAccentSystem(
         assets.canDimensions,
         this.config.scribblesEnabled ?? true
       );
       this.scribbleSystem.groupA.userData.excludeFromReflection = true;
       this.scribbleSystem.groupB.userData.excludeFromReflection = true;
+      this.scribbleSystem.groupC.userData.excludeFromReflection = true;
       this.realityA.scene.add(this.scribbleSystem.groupA);
       this.realityB.scene.add(this.scribbleSystem.groupB);
+      this.realityC.scene.add(this.scribbleSystem.groupC);
 
-      // Dual-Reality 3D Background Worlds (Liquid Orbs/Bubbles vs Ice Crystals/Sparkles)
+      // Tri-Reality 3D Background Worlds (Crimson Silk / Brushed Platinum / Obsidian Black)
       this.atmosphereSystem = new BackgroundAtmosphereSystem(
         Math.min(window.devicePixelRatio || 1, 2)
       );
       this.realityA.scene.add(this.atmosphereSystem.groupA);
       this.realityB.scene.add(this.atmosphereSystem.groupB);
+      this.realityC.scene.add(this.atmosphereSystem.groupC);
 
       // Deterministic Shadow & Pipeline Initialization:
-      // 1. Sync initial product transforms across both realities via shared motion controller
-      this.motionController.applyTransforms(this.realityA.canMesh, this.realityB.canMesh);
+      // 1. Sync initial product transforms across all three realities via shared motion controller
+      this.motionController.applyTransforms(
+        this.realityA.canMesh,
+        this.realityB.canMesh,
+        this.realityC.canMesh
+      );
 
       // 2. Synchronously update world matrices across the entire scene graph
       this.camera.updateMatrixWorld(true);
       this.realityA.scene.updateMatrixWorld(true);
       this.realityB.scene.updateMatrixWorld(true);
+      this.realityC.scene.updateMatrixWorld(true);
 
       // 3. Configure shadow cameras and projection bounds
       this.realityA.keyLight.shadow.camera.updateProjectionMatrix();
       this.realityB.keyLight.shadow.camera.updateProjectionMatrix();
+      this.realityC.keyLight.shadow.camera.updateProjectionMatrix();
 
-      // 4. Force initial shadow map generation for Reality A
+      // 4. Force initial shadow map generation for active Base and Portal realities
       if (this.compositor) {
+        const baseObj = this.getRealityScene(this.baseReality) ?? this.realityA;
+        const portalObj = this.getRealityScene(this.getPortalReality()) ?? this.realityB;
+
         this.renderer.shadowMap.needsUpdate = true;
         this.renderer.setRenderTarget(this.compositor.targetA);
-        this.renderer.render(this.realityA.scene, this.camera);
+        this.renderer.render(baseObj.scene, this.camera);
 
-        // 5. Force initial shadow map generation for Reality B
-        // (Explicitly re-flagging needsUpdate because Three.js WebGLShadowMap line 378 cleared it after Pass A)
+        // Explicitly re-flag needsUpdate because Three.js WebGLShadowMap clears it after Pass A
         this.renderer.shadowMap.needsUpdate = true;
         this.renderer.setRenderTarget(this.compositor.targetB);
-        this.renderer.render(this.realityB.scene, this.camera);
+        this.renderer.render(portalObj.scene, this.camera);
 
-        // 6. Pre-render initial compositor presentation
+        // 5. Pre-render initial compositor presentation
         this.applyConfigToCompositor();
         this.compositor.render(this.renderer);
       }
@@ -409,6 +435,53 @@ export class ExperienceEngine {
     }
   }
 
+  private getRealityScene(id: RealityId): RealityA | RealityB | RealityC | null {
+    if (id === 'classic') return this.realityA;
+    if (id === 'diet') return this.realityB;
+    return this.realityC;
+  }
+
+  public getPortalReality(): RealityId {
+    if (this.zigzagTransition) {
+      return this.zigzagTransition.targetReality;
+    }
+    const idx = REALITY_CYCLE.indexOf(this.baseReality);
+    return REALITY_CYCLE[(idx + 1) % REALITY_CYCLE.length];
+  }
+
+  private getEffectiveBaseForMode(mode: ExperienceConfig['mode']): RealityId {
+    if (mode === 'reality-a') return 'classic';
+    if (mode === 'reality-b') return 'diet';
+    if (mode === 'reality-c') return 'zero';
+    return this.baseReality;
+  }
+
+  private syncCompositorRealityTextures(modeOverride?: ExperienceConfig['mode']): void {
+    const mode = modeOverride ?? this.config.mode;
+    const base = this.getEffectiveBaseForMode(mode);
+    const portal = this.getPortalReality();
+
+    this.transitionChoreographer.setRealityPair(base, portal);
+    if (!this.compositor) return;
+
+    this.compositor.setHeroUiTextures(
+      this.pendingUiTextures[base] ?? null,
+      this.pendingUiTextures[portal] ?? null
+    );
+    for (let i = 0; i < 3; i++) {
+      const s = this.pendingBrushSlots[i];
+      this.compositor.setHeroBrushSlotState(
+        i as 0 | 1 | 2,
+        s.textures[base] ?? null,
+        s.textures[portal] ?? null,
+        s.rectUv,
+        s.rows,
+        s.head,
+        s.tail
+      );
+    }
+  }
+
   private applyConfigToCompositor(): void {
     if (!this.compositor) return;
     this.compositor.setMode(this.config.mode);
@@ -419,22 +492,9 @@ export class ExperienceEngine {
     if (this.config.compositorConfig) {
       this.compositor.setConfig(this.config.compositorConfig);
     }
-    this.compositor.setHeroUiTextures(this.pendingUiClassic, this.pendingUiDiet);
     this.compositor.setHeroUiEnabled(this.pendingUiEnabled);
     this.compositor.setHeroBoilRate(this.pendingBoilRate);
-    this.compositor.setBaseReality(this.baseReality);
-    for (let i = 0; i < 3; i++) {
-      const s = this.pendingBrushSlots[i];
-      this.compositor.setHeroBrushSlotState(
-        i as 0 | 1 | 2,
-        s.texA,
-        s.texB,
-        s.rectUv,
-        s.rows,
-        s.head,
-        s.tail
-      );
-    }
+    this.syncCompositorRealityTextures();
   }
 
   public setConfig(newConfig: Partial<ExperienceConfig>): void {
@@ -488,11 +548,13 @@ export class ExperienceEngine {
   }
 
   private changeTextureTier(tier: TextureTier): void {
-    if (!this.realityA || !this.realityB) return;
+    if (!this.realityA || !this.realityB || !this.realityC) return;
     const texturesA = this.assetManager.loadProductTextures('classic', tier);
     const texturesB = this.assetManager.loadProductTextures('diet', tier);
+    const texturesC = this.assetManager.loadProductTextures('zero', tier);
     this.realityA.updateMaterialTextures(texturesA);
     this.realityB.updateMaterialTextures(texturesB);
+    this.realityC.updateMaterialTextures(texturesC);
     this.shadowNeedsUpdate = true;
   }
 
@@ -504,10 +566,9 @@ export class ExperienceEngine {
     this.shadowNeedsUpdate = true;
   }
 
-  public setHeroUiTextures(classic: THREE.Texture | null, diet: THREE.Texture | null): void {
-    this.pendingUiClassic = classic;
-    this.pendingUiDiet = diet;
-    this.compositor?.setHeroUiTextures(classic, diet);
+  public setHeroUiTextures(textures: Partial<Record<RealityId, THREE.Texture | null>>): void {
+    this.pendingUiTextures = { ...textures };
+    this.syncCompositorRealityTextures();
   }
 
   public setHeroUiEnabled(enabled: boolean): void {
@@ -522,21 +583,29 @@ export class ExperienceEngine {
 
   public setHeroBrushSlotState(
     slot: 0 | 1 | 2,
-    texA: THREE.Texture | null,
-    texB: THREE.Texture | null,
+    textures: Partial<Record<RealityId, THREE.Texture | null>>,
     rectUv?: readonly [number, number, number, number],
     rows?: number,
     head?: number,
     tail?: number
   ): void {
     const cur = this.pendingBrushSlots[slot];
-    cur.texA = texA;
-    cur.texB = texB;
+    cur.textures = { ...textures };
     if (rectUv) cur.rectUv = rectUv;
     if (rows !== undefined) cur.rows = rows;
     if (head !== undefined) cur.head = head;
     if (tail !== undefined) cur.tail = tail;
-    this.compositor?.setHeroBrushSlotState(slot, texA, texB, rectUv, rows, head, tail);
+    const base = this.getEffectiveBaseForMode(this.config.mode);
+    const portal = this.getPortalReality();
+    this.compositor?.setHeroBrushSlotState(
+      slot,
+      cur.textures[base] ?? null,
+      cur.textures[portal] ?? null,
+      rectUv,
+      rows,
+      head,
+      tail
+    );
   }
 
   public getBaseReality(): RealityId {
@@ -579,6 +648,8 @@ export class ExperienceEngine {
       prevY: ZIGZAG_WAYPOINTS[0][1],
       edgeFillIndex: 0,
     };
+    this.syncCompositorRealityTextures();
+    this.shadowNeedsUpdate = true;
     this.scribbleSystem?.notifyBurst(0.5, 0.72);
     return true;
   }
@@ -648,11 +719,12 @@ export class ExperienceEngine {
     if (anim.elapsedSec >= ZIGZAG_HANDOFF_SEC) {
       // Atomic handoff: 100% of screen is already covered by physical fluid of targetReality
       this.baseReality = anim.targetReality;
-      this.compositor?.setBaseReality(this.baseReality);
+      this.zigzagTransition = null;
       this.compositor?.setCycleFill(0.0);
       this.fluidSimulation?.clearFields();
       this.transitionChoreographer.reset();
-      this.zigzagTransition = null;
+      this.syncCompositorRealityTextures();
+      this.shadowNeedsUpdate = true;
       this.cycleTimerSec = 0;
 
       for (const cb of this.baseRealityListeners) {
@@ -726,11 +798,15 @@ export class ExperienceEngine {
       const deltaSec = Math.min(Math.max(delta * 0.001, 0.0), 0.1);
 
       // Shared Motion Controller: updates product floating, tilt, and continuous rotation
-      // Guarantees identical product transforms across both realities and delta-time invariance across 60, 120, 144 Hz
+      // Guarantees identical product transforms across all three realities and delta-time invariance across 60, 120, 144 Hz
       let transformChanged = false;
-      if (this.realityA && this.realityB) {
+      if (this.realityA && this.realityB && this.realityC) {
         transformChanged = this.motionController.update(deltaSec);
-        this.motionController.applyTransforms(this.realityA.canMesh, this.realityB.canMesh);
+        this.motionController.applyTransforms(
+          this.realityA.canMesh,
+          this.realityB.canMesh,
+          this.realityC.canMesh
+        );
       }
 
       const controlsMoved = !(this.config.cameraLocked ?? true) && this.controls.update();
@@ -741,29 +817,35 @@ export class ExperienceEngine {
       const shouldUpdateShadows = transformChanged || this.shadowNeedsUpdate;
 
       const currentMode = this.config.mode;
+      const isSingleRealityMode =
+        currentMode === 'reality-a' ||
+        currentMode === 'reality-b' ||
+        currentMode === 'reality-c';
       this.elapsedSec += deltaSec;
 
-      // Update sparse dual-reality scribble accents around the can silhouette
+      // Update sparse tri-reality scribble accents around the can silhouette
       if (this.scribbleSystem && this.realityA) {
         this.scribbleSystem.update(deltaSec, this.camera, this.realityA.canMesh, currentMode);
       }
 
-      // Update dual-reality background atmosphere, props, and animated studio sweeps
+      // Update tri-reality background atmosphere, props, and animated studio sweeps
       if (this.atmosphereSystem) {
         this.atmosphereSystem.update(deltaSec, currentMode);
       }
-      if (this.realityA && this.realityB) {
+      if (this.realityA && this.realityB && this.realityC) {
         updateStudioAtmosphere(this.realityA.cyclorama, this.realityA.causticGlow, this.elapsedSec);
         updateStudioAtmosphere(this.realityB.cyclorama, this.realityB.causticGlow, this.elapsedSec);
+        updateStudioAtmosphere(this.realityC.cyclorama, this.realityC.causticGlow, this.elapsedSec);
         this.realityA.wetFloor.updateTime(this.elapsedSec);
         this.realityB.wetFloor.updateTime(this.elapsedSec);
+        this.realityC.wetFloor.updateTime(this.elapsedSec);
       }
 
       // Advance 10-second autonomous cyclic 3-step zigzag portal transition
       this.updateCyclicTransition(deltaSec, currentMode);
 
       // Step GPU Fluid Simulation (hold densityDissipation = 1.0 during zigzag so trail stays static & never shrinks)
-      if (this.fluidSimulation && currentMode !== 'reality-a' && currentMode !== 'reality-b') {
+      if (this.fluidSimulation && !isSingleRealityMode) {
         const dissipationOverride = this.zigzagTransition ? 1.0 : undefined;
         this.fluidSimulation.step(Math.min(delta * 0.001, 0.033), dissipationOverride);
       }
@@ -774,7 +856,10 @@ export class ExperienceEngine {
         this.fluidSimulation?.getConfig().densityDissipation ?? 0.97
       );
 
-      if (this.isReady && this.realityA && this.realityB && this.compositor) {
+      const baseObj = this.getRealityScene(this.getEffectiveBaseForMode(currentMode));
+      const portalObj = this.getRealityScene(this.getPortalReality());
+
+      if (this.isReady && baseObj && portalObj && this.compositor) {
         // Reset renderer calls count for per-frame metric tracking
         this.renderer.info.reset();
 
@@ -782,47 +867,36 @@ export class ExperienceEngine {
         let callsB = 0;
 
         if (shouldUpdateShadows) {
-          // Synchronously update world matrices across both realities before any shadow pass
-          this.realityA.scene.updateMatrixWorld();
-          this.realityB.scene.updateMatrixWorld();
+          baseObj.scene.updateMatrixWorld();
+          if (!isSingleRealityMode) {
+            portalObj.scene.updateMatrixWorld();
+          }
         }
 
-        if (currentMode === 'reality-a') {
-          // Optimized Single Reality A Pass: Render Reality A to Target A, bypass Reality B
+        if (isSingleRealityMode) {
           if (shouldUpdateShadows) {
             this.renderer.shadowMap.needsUpdate = true;
           }
           this.renderer.setRenderTarget(this.compositor.targetA);
-          this.renderer.render(this.realityA.scene, this.camera);
+          this.renderer.render(baseObj.scene, this.camera);
           callsA = this.renderer.info.render.calls;
           callsB = 0;
-        } else if (currentMode === 'reality-b') {
-          // Optimized Single Reality B Pass: Render Reality B to Target B, bypass Reality A
-          if (shouldUpdateShadows) {
-            this.renderer.shadowMap.needsUpdate = true;
-          }
-          this.renderer.setRenderTarget(this.compositor.targetB);
-          this.renderer.render(this.realityB.scene, this.camera);
-          callsB = this.renderer.info.render.calls;
-          callsA = 0;
         } else {
-          // Dual-Reality & Compositor Modes: Render both realities to their respective MSAA targets
-          // 1. Pass A: Render Reality A to Target A
+          // 1. Base Pass: Render active Base Reality into Target A
           if (shouldUpdateShadows) {
             this.renderer.shadowMap.needsUpdate = true;
           }
           this.renderer.setRenderTarget(this.compositor.targetA);
-          this.renderer.render(this.realityA.scene, this.camera);
+          this.renderer.render(baseObj.scene, this.camera);
           callsA = this.renderer.info.render.calls;
 
-          // 2. Pass B: Render Reality B to Target B
-          // CRITICAL: Three.js WebGLShadowMap line 378 clears needsUpdate = false after rendering Scene A.
-          // Therefore, we MUST explicitly re-flag needsUpdate = true before rendering Scene B!
+          // 2. Portal Pass: Render active Portal Target Reality into Target B
+          // Re-flag needsUpdate because Three.js WebGLShadowMap clears it after Base Pass
           if (shouldUpdateShadows) {
             this.renderer.shadowMap.needsUpdate = true;
           }
           this.renderer.setRenderTarget(this.compositor.targetB);
-          this.renderer.render(this.realityB.scene, this.camera);
+          this.renderer.render(portalObj.scene, this.camera);
           callsB = this.renderer.info.render.calls - callsA;
         }
 
@@ -913,6 +987,11 @@ export class ExperienceEngine {
       this.realityB = null;
     }
 
+    if (this.realityC) {
+      this.realityC.dispose();
+      this.realityC = null;
+    }
+
     if (this.compositor) {
       this.compositor.dispose();
       this.compositor = null;
@@ -943,6 +1022,11 @@ export class ExperienceEngine {
     if (this.envTextureB) {
       this.envTextureB.dispose();
       this.envTextureB = null;
+    }
+
+    if (this.envTextureC) {
+      this.envTextureC.dispose();
+      this.envTextureC = null;
     }
 
     if (this.assetManager) {
