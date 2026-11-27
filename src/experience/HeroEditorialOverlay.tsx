@@ -30,7 +30,7 @@ interface LocaleCopy {
   dietSub2: string;
   scriptTagline: string;
   exploreCta: string;
-  tryMe: string;
+  tryLines: ReadonlyArray<string>;
 }
 
 const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
@@ -50,7 +50,7 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     dietSub2: 'Less Sugar.',
     scriptTagline: 'Real Magic',
     exploreCta: 'Explore',
-    tryMe: 'Try Me',
+    tryLines: ['TRY', 'SOMETHING', 'ELSE'],
   },
   ES: {
     navProducts: 'Productos',
@@ -68,7 +68,7 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     dietSub2: 'Sin Azúcar.',
     scriptTagline: 'Real Magic',
     exploreCta: 'Explorar',
-    tryMe: 'Pruébame',
+    tryLines: ['PRUEBA', 'ALGO', 'MAS'],
   },
   FR: {
     navProducts: 'Produits',
@@ -87,7 +87,7 @@ const LOCALE_COPY: Record<LocaleCode, LocaleCopy> = {
     dietSub2: 'Moins De Sucre.',
     scriptTagline: 'Real Magic',
     exploreCta: 'Explorer',
-    tryMe: 'Essayez',
+    tryLines: ['ESSAYEZ', 'AUTRE', 'CHOSE'],
   } as LocaleCopy,
 };
 
@@ -194,11 +194,8 @@ function HeroMirrorLayer({
               {isDiet ? copy.dietLine2 : copy.classicLine2}
             </span>
           </div>
-          <div className="hero-script-wrap" data-canvas-rotate="-3.5">
-            <span className="hero-script-tagline" data-canvas-text="script">
-              {copy.scriptTagline}
-            </span>
-            <div className="hero-script-underline" data-canvas-svg="script-underline" data-canvas-color="script" />
+          <div className="hero-script-wrap" data-canvas-rotate="-3.5" data-canvas-brush="real-magic">
+            <span className="hero-script-tagline">{copy.scriptTagline}</span>
           </div>
           <div className="hero-subcopy">
             <span className="hero-subcopy-line" data-canvas-text="muted">
@@ -220,16 +217,17 @@ function HeroMirrorLayer({
           </div>
         </div>
 
-        <div className="hero-tryme-cta" data-canvas-rotate="-8">
-          <span className="hero-tryme-label" data-canvas-text="primary">
-            {copy.tryMe}
-          </span>
-          <div
-            className="hero-tryme-arrow"
-            data-canvas-svg="tryme-arrow"
-            data-canvas-color="primary"
-            style={{ aspectRatio: '74 / 44' }}
-          />
+        <div
+          className="hero-tryme-cta"
+          data-canvas-rotate="-6.5"
+          data-canvas-brush="try-something-else"
+          data-brush-lines={copy.tryLines.join('|')}
+        >
+          {copy.tryLines.map((line) => (
+            <span key={line} className="hero-tryme-label">
+              {line}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -674,24 +672,13 @@ export function HeroEditorialOverlay({
               type="button"
               className="hero-tryme-cta"
               onClick={onTryMe}
-              aria-label="Switch between Coca-Cola Original and Diet Coke"
+              aria-label="Try Something Else — switch between Coca-Cola Original and Diet Coke"
             >
-              <span className="hero-tryme-label">{copy.tryMe}</span>
-              <svg className="hero-tryme-arrow" viewBox="0 0 74 44" fill="none" aria-hidden="true">
-                <path
-                  d="M66 5C42 4 21 15 11 35"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M7 24L10.5 36.5L22.5 31.5"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              {copy.tryLines.map((line) => (
+                <span key={line} className="hero-tryme-label">
+                  {line}
+                </span>
+              ))}
             </button>
 
             <div ref={scribbleAnchorRef} className="hero-scribble-anchor" aria-hidden="true">

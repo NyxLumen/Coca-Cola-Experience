@@ -292,8 +292,11 @@
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
+  inline-size: clamp(13.5rem, 8.8rem + 10.5dvw, 20.5rem);
+  block-size: clamp(3.9rem, 2.3rem + 3.2dvw, 5.8rem);
   margin-block-start: 0.65rem;
-  margin-inline-start: 0.2rem;
+  margin-inline-start: 0.1rem;
   transform: rotate(-3.5deg);
 }
 
@@ -305,13 +308,6 @@
   line-height: 1.02;
   color: var(--script-accent);
   white-space: nowrap;
-}
-
-.hero-script-underline {
-  inline-size: 108%;
-  block-size: 0.9rem;
-  margin-block-start: -0.05rem;
-  color: var(--script-accent);
 }
 
 .hero-subcopy {
@@ -354,38 +350,33 @@
   cursor: pointer;
 }
 
-/* Floating Hand-Lettered Accents */
+/* Floating Hand-Brushed CTA (arrow removed cleanly, stacked "TRY SOMETHING ELSE") */
 .hero-tryme-cta {
   pointer-events: auto;
   position: absolute;
-  inset-block-start: 10%;
-  inset-inline-end: 7.5%;
+  inset-block-start: 9%;
+  inset-inline-end: 6%;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 0.22rem;
   background: transparent;
   border: 0;
-  padding: 0.5rem 0.7rem;
+  padding: 0.55rem 0.85rem;
   color: var(--ink-primary);
   cursor: pointer;
-  transform: rotate(-8deg);
+  transform: rotate(-6.5deg);
 }
 
 .hero-tryme-label {
   display: inline-block;
   font-family: var(--font-script);
   font-weight: 700;
-  font-size: clamp(1.75rem, 1.2rem + 1.45dvw, 2.6rem);
+  font-size: clamp(1.55rem, 1.05rem + 1.25dvw, 2.3rem);
   letter-spacing: 0.06em;
-  line-height: 1;
+  line-height: 0.98;
   text-transform: uppercase;
-}
-
-.hero-tryme-arrow {
-  inline-size: clamp(3.3rem, 2.5rem + 1.8dvw, 4.7rem);
-  block-size: auto;
-  margin-inline-start: -1.35rem;
-  margin-block-start: -0.05rem;
+  white-space: nowrap;
 }
 
 /* Layout anchor for baked GPU scribbled copy variations (invisible when GPU renders variations cleanly) */
