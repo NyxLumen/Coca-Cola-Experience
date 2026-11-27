@@ -28,8 +28,9 @@ export function DualRealityExperience({
   const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.55);
   const [exposure, setExposure] = useState<number>(1.05);
 
-  // Fluid Simulation Tunable States
+  // Fluid Simulation & Scribble Accent Tunable States
   const [idleEnabled, setIdleEnabled] = useState<boolean>(true);
+  const [scribblesEnabled, setScribblesEnabled] = useState<boolean>(true);
   const [velocityDissipation, setVelocityDissipation] = useState<number>(0.985);
   const [splatForce, setSplatForce] = useState<number>(4500.0);
   const [showHud, setShowHud] = useState<boolean>(true);
@@ -69,6 +70,7 @@ export function DualRealityExperience({
     autoRotate,
     autoRotateSpeed,
     exposure,
+    scribblesEnabled,
     fluidConfig: {
       idleEnabled,
       velocityDissipation,
@@ -111,6 +113,7 @@ export function DualRealityExperience({
       if (state.textureTier !== undefined) setTextureTier(state.textureTier);
       if (state.autoRotate !== undefined) setAutoRotate(state.autoRotate);
       if (state.exposure !== undefined) setExposure(state.exposure);
+      if (state.scribblesEnabled !== undefined) setScribblesEnabled(state.scribblesEnabled);
 
       if (state.fluidConfig?.idleEnabled !== undefined) setIdleEnabled(state.fluidConfig.idleEnabled);
       if (state.fluidConfig?.velocityDissipation !== undefined) setVelocityDissipation(state.fluidConfig.velocityDissipation);
@@ -135,7 +138,16 @@ export function DualRealityExperience({
     (window as unknown as {
       __INJECT_FLUID_SPLAT__: (x: number, y: number, dx: number, dy: number, color?: THREE.Color, radius?: number) => void;
       __GET_TRANSITION_STATE__: () => unknown;
+      __TRIGGER_SCRIBBLE__: (motif?: string, socket?: string) => boolean;
     }).__GET_TRANSITION_STATE__ = () => engine.getTransitionState();
+
+    (window as unknown as {
+      __TRIGGER_SCRIBBLE__: (motif?: string, socket?: string) => boolean;
+    }).__TRIGGER_SCRIBBLE__ = (motif?: string, socket?: string) =>
+      engine.triggerScribble(
+        motif as Parameters<ExperienceEngine['triggerScribble']>[0],
+        socket as Parameters<ExperienceEngine['triggerScribble']>[1]
+      );
 
     return () => {
       engine.dispose();
@@ -144,6 +156,7 @@ export function DualRealityExperience({
       delete (window as unknown as { __SET_EXPERIENCE_STATE__?: unknown }).__SET_EXPERIENCE_STATE__;
       delete (window as unknown as { __INJECT_FLUID_SPLAT__?: unknown }).__INJECT_FLUID_SPLAT__;
       delete (window as unknown as { __GET_TRANSITION_STATE__?: unknown }).__GET_TRANSITION_STATE__;
+      delete (window as unknown as { __TRIGGER_SCRIBBLE__?: unknown }).__TRIGGER_SCRIBBLE__;
     };
   }, []);
 
@@ -157,6 +170,7 @@ export function DualRealityExperience({
     if (patch.textureTier !== undefined) setTextureTier(patch.textureTier);
     if (patch.autoRotate !== undefined) setAutoRotate(patch.autoRotate);
     if (patch.exposure !== undefined) setExposure(patch.exposure);
+    if (patch.scribblesEnabled !== undefined) setScribblesEnabled(patch.scribblesEnabled);
 
     if (patch.fluidConfig) {
       if (patch.fluidConfig.idleEnabled !== undefined) setIdleEnabled(patch.fluidConfig.idleEnabled);
@@ -187,6 +201,12 @@ export function DualRealityExperience({
     setIdleEnabled(nextVal);
     updateConfig({ fluidConfig: { idleEnabled: nextVal } });
   }, [idleEnabled, updateConfig]);
+
+  const toggleScribbles = useCallback(() => {
+    const nextVal = !scribblesEnabled;
+    setScribblesEnabled(nextVal);
+    updateConfig({ scribblesEnabled: nextVal });
+  }, [scribblesEnabled, updateConfig]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -291,6 +311,16 @@ export function DualRealityExperience({
             <span>Transition:</span>
             <span className="telemetry-val" style={{ color: '#ff4d4d', fontWeight: 600 }}>
               {telemetry.transition.phase} ({(telemetry.transition.coverage * 100).toFixed(0)}%)
+            </span>
+          </div>
+        )}
+        {telemetry.scribbles && (
+          <div className="telemetry-row">
+            <span>Scribbles:</span>
+            <span className="telemetry-val">
+              {telemetry.scribbles.enabled
+                ? `${telemetry.scribbles.activeCount} active (${telemetry.scribbles.lastMotif ?? 'ready'})`
+                : 'Off'}
             </span>
           </div>
         )}
@@ -416,6 +446,12 @@ export function DualRealityExperience({
               onClick={toggleIdle}
             >
               {idleEnabled ? 'Idle Wake: ON' : 'Idle Wake: OFF'}
+            </button>
+            <button
+              className={`action-btn ${scribblesEnabled ? 'active' : ''}`}
+              onClick={toggleScribbles}
+            >
+              {scribblesEnabled ? 'Scribbles: ON' : 'Scribbles: OFF'}
             </button>
             <button
               className={`action-btn ${autoRotate ? 'active' : ''}`}

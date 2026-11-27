@@ -60,8 +60,18 @@ export interface ExperienceConfig {
   autoRotate: boolean;
   autoRotateSpeed?: number;
   exposure: number;
+  scribblesEnabled?: boolean;
   fluidConfig?: Partial<FluidConfig>;
   compositorConfig?: Partial<CompositorConfig>;
+}
+
+export interface ScribbleTelemetry {
+  enabled: boolean;
+  activeCount: number;
+  totalSpawned: number;
+  activeMotifs: string[];
+  lastMotif: string | null;
+  lastSocket: string | null;
 }
 
 export interface ExperienceTelemetry {
@@ -80,6 +90,7 @@ export interface ExperienceTelemetry {
   loadTimeMs: number;
   fluid?: FluidTelemetry;
   transition?: TransitionState;
+  scribbles?: ScribbleTelemetry;
 }
 
 export type { FluidConfig, FluidDebugMode, FluidTelemetry };

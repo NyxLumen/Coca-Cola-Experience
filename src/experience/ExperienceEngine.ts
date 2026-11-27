@@ -8,7 +8,14 @@ import { FluidSimulation } from '../fluid/FluidSimulation';
 import { createStudioEnvironmentMap } from './environments';
 import { ProductMotionController } from './ProductMotionController';
 import { TransitionChoreographer } from './TransitionChoreographer';
+import {
+  ScribbleAccentSystem,
+  type ScribbleMotifId,
+  type ScribbleSocketId,
+} from './ScribbleAccentSystem';
 import type { ExperienceConfig, ExperienceTelemetry, TextureTier, TransitionState } from './types';
+
+const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.10, 4.95);
 
 export class ExperienceEngine {
   public container: HTMLElement;
@@ -20,6 +27,7 @@ export class ExperienceEngine {
   public realityB: RealityB | null = null;
   public compositor: Compositor | null = null;
   public fluidSimulation: FluidSimulation | null = null;
+  public scribbleSystem: ScribbleAccentSystem | null = null;
   public envTextureA: THREE.Texture | null = null;
   public envTextureB: THREE.Texture | null = null;
 
@@ -33,6 +41,7 @@ export class ExperienceEngine {
     autoRotate: true,
     autoRotateSpeed: 0.55,
     exposure: 1.05,
+    scribblesEnabled: true,
   };
 
   private animationFrameId: number | null = null;
@@ -54,6 +63,10 @@ export class ExperienceEngine {
 
   // Narrowest Deterministic Shadow Synchronization State
   private shadowNeedsUpdate: boolean = true;
+  private lastPointerNormX: number = 0.5;
+  private lastPointerNormY: number = 0.5;
+  private hasLastPointer: boolean = false;
+  private unsubscribeTransition?: () => void;
 
   constructor(
     container: HTMLElement,
@@ -74,6 +87,11 @@ export class ExperienceEngine {
     });
 
     this.transitionChoreographer = new TransitionChoreographer();
+    this.unsubscribeTransition = this.transitionChoreographer.onTransitionChange((state) => {
+      if (state.phase === 'REVEALING' || state.phase === 'DIET_DOMINANT') {
+        this.scribbleSystem?.notifyBurst(this.lastPointerNormX, this.lastPointerNormY);
+      }
+    });
 
     (window as unknown as { THREE: typeof THREE }).THREE = THREE;
 
@@ -98,9 +116,9 @@ export class ExperienceEngine {
     this.renderer.info.autoReset = false;
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Single Shared Camera (38 deg vertical FOV, 35mm equivalent)
+    // 2. Single Shared Camera (38 deg vertical FOV, pulled back for spacious studio framing)
     this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 50);
-    this.camera.position.set(0, 0.12, 3.85);
+    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
     // Camera observes both Layer 0 (Commercial Product) and Layer 1 (Stage & Cyclorama)
     this.camera.layers.enable(1);
 
@@ -108,8 +126,8 @@ export class ExperienceEngine {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
-    this.controls.minDistance = 1.2;
-    this.controls.maxDistance = 6.0;
+    this.controls.minDistance = 1.4;
+    this.controls.maxDistance = 7.5;
     this.controls.target.set(0, 0, 0);
     this.controls.addEventListener('change', () => {
       this.shadowNeedsUpdate = true;
@@ -174,41 +192,68 @@ export class ExperienceEngine {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (!this.fluidSimulation || this.isDestroyed) return;
+    if (this.isDestroyed) return;
     const rect = this.getContainerRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = 1.0 - (e.clientY - rect.top) / rect.height; // UV coordinate space (0 at bottom)
-    this.fluidSimulation.onPointerMove(normX, normY);
+
+    if (this.hasLastPointer) {
+      const dx = normX - this.lastPointerNormX;
+      const dy = normY - this.lastPointerNormY;
+      this.scribbleSystem?.notifyPointerMotion(normX, normY, dx, dy);
+    }
+    this.lastPointerNormX = normX;
+    this.lastPointerNormY = normY;
+    this.hasLastPointer = true;
+
+    if (this.fluidSimulation) {
+      this.fluidSimulation.onPointerMove(normX, normY);
+    }
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (!this.fluidSimulation || this.isDestroyed) return;
+    if (this.isDestroyed) return;
     const rect = this.getContainerRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = 1.0 - (e.clientY - rect.top) / rect.height;
-    this.fluidSimulation.onPointerDown(normX, normY);
+    this.lastPointerNormX = normX;
+    this.lastPointerNormY = normY;
+    this.hasLastPointer = true;
+    this.scribbleSystem?.notifyBurst(normX, normY);
+
+    if (this.fluidSimulation) {
+      this.fluidSimulation.onPointerDown(normX, normY);
+    }
   };
 
   private handlePointerEnter = (e: PointerEvent): void => {
-    if (!this.fluidSimulation || this.isDestroyed) return;
+    if (this.isDestroyed) return;
     const rect = this.getContainerRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = 1.0 - (e.clientY - rect.top) / rect.height;
-    this.fluidSimulation.onPointerEnter(normX, normY);
+    this.lastPointerNormX = normX;
+    this.lastPointerNormY = normY;
+    this.hasLastPointer = true;
+
+    if (this.fluidSimulation) {
+      this.fluidSimulation.onPointerEnter(normX, normY);
+    }
   };
 
   private handlePointerLeave = (): void => {
+    this.hasLastPointer = false;
     if (!this.fluidSimulation || this.isDestroyed) return;
     this.fluidSimulation.onPointerLeave();
   };
 
   private handleWindowBlur = (): void => {
+    this.hasLastPointer = false;
     if (!this.fluidSimulation || this.isDestroyed) return;
     this.fluidSimulation.onPointerLeave();
   };
@@ -246,6 +291,14 @@ export class ExperienceEngine {
         assets.texturesB,
         this.envTextureB
       );
+
+      // Dual-Reality Living Scribble Accent System
+      this.scribbleSystem = new ScribbleAccentSystem(
+        assets.canDimensions,
+        this.config.scribblesEnabled ?? true
+      );
+      this.realityA.scene.add(this.scribbleSystem.groupA);
+      this.realityB.scene.add(this.scribbleSystem.groupB);
 
       // Deterministic Shadow & Pipeline Initialization:
       // 1. Sync initial product transforms across both realities via shared motion controller
@@ -329,6 +382,10 @@ export class ExperienceEngine {
       this.compositor.setConfig(newConfig.compositorConfig);
     }
 
+    if (newConfig.scribblesEnabled !== undefined && this.scribbleSystem) {
+      this.scribbleSystem.setEnabled(newConfig.scribblesEnabled);
+    }
+
     this.applyConfigToCompositor();
     this.shadowNeedsUpdate = true;
   }
@@ -343,7 +400,7 @@ export class ExperienceEngine {
   }
 
   public resetCamera(): void {
-    this.camera.position.set(0, 0.12, 3.85);
+    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
     this.camera.lookAt(0, 0, 0);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
@@ -360,6 +417,11 @@ export class ExperienceEngine {
 
   public resetTransition(): void {
     this.transitionChoreographer.reset();
+  }
+
+  public triggerScribble(motifId?: ScribbleMotifId, socketId?: ScribbleSocketId): boolean {
+    if (!this.scribbleSystem) return false;
+    return this.scribbleSystem.triggerScribble(motifId, socketId);
   }
 
   private handleResize = (): void => {
@@ -421,6 +483,11 @@ export class ExperienceEngine {
       const shouldUpdateShadows = transformChanged || this.shadowNeedsUpdate;
 
       const currentMode = this.config.mode;
+
+      // Update sparse dual-reality scribble accents around the can silhouette
+      if (this.scribbleSystem && this.realityA) {
+        this.scribbleSystem.update(deltaSec, this.camera, this.realityA.canMesh, currentMode);
+      }
 
       // Step GPU Fluid Simulation (only active when fluid transition or diagnostic modes require it)
       if (this.fluidSimulation && currentMode !== 'reality-a' && currentMode !== 'reality-b') {
@@ -525,6 +592,7 @@ export class ExperienceEngine {
             loadTimeMs: this.loadTimeMs,
             fluid: fluidTele,
             transition: this.transitionChoreographer.getState(),
+            scribbles: this.scribbleSystem ? this.scribbleSystem.getTelemetry() : undefined,
           };
 
           if (this.onTelemetryUpdate) {
@@ -574,6 +642,16 @@ export class ExperienceEngine {
     if (this.compositor) {
       this.compositor.dispose();
       this.compositor = null;
+    }
+
+    if (this.scribbleSystem) {
+      this.scribbleSystem.dispose();
+      this.scribbleSystem = null;
+    }
+
+    if (this.unsubscribeTransition) {
+      this.unsubscribeTransition();
+      this.unsubscribeTransition = undefined;
     }
 
     this.transitionChoreographer.dispose();
