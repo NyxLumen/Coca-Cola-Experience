@@ -27,10 +27,10 @@ export function createRealityBMaterial(textures: RealityTextures): THREE.MeshPhy
     normalMap: textures.normal,
     roughnessMap: textures.metallicRoughness,
     metalnessMap: textures.metallicRoughness,
-    metalness: 0.90,
+    metalness: 0.86,
     roughness: 1.0,
-    clearcoat: 0.15,
-    clearcoatRoughness: 0.05,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.22,
   });
 }
 

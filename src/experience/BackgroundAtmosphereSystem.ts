@@ -162,15 +162,15 @@ const WAVE_FRAGMENT_SHADER = /* glsl */ `
       col = mix(col, richLit, smoothstep(0.48, 0.94, lightEnergy));
       col += crestGlow * crestCatch * (0.65 + 0.35 * haloBoost);
     } else {
-      // Reality B: Restrained smoked pewter & brushed titanium silk (supports bright silver can without overpowering it)
-      vec3 shadowPlatinum = vec3(0.15, 0.165, 0.185);
-      vec3 midPlatinum    = vec3(0.27, 0.29, 0.315);
-      vec3 brightSilver   = vec3(0.41, 0.435, 0.465);
-      vec3 crestSheen     = vec3(0.58, 0.61, 0.645);
+      // Reality B: Crisp matte-architectural off-white / pale silver studio folds (clean matte shade, zero shiny white glares!)
+      vec3 shadowPlatinum = vec3(0.45, 0.47, 0.495);
+      vec3 midPlatinum    = vec3(0.65, 0.67, 0.695);
+      vec3 brightSilver   = vec3(0.79, 0.805, 0.825);
+      vec3 crestSheen     = vec3(0.89, 0.90, 0.915);
 
       col = mix(shadowPlatinum, midPlatinum, smoothstep(0.16, 0.56, lightEnergy));
       col = mix(col, brightSilver, smoothstep(0.50, 0.96, lightEnergy));
-      col += crestSheen * crestCatch * (0.45 + 0.30 * haloBoost);
+      col += crestSheen * crestCatch * (0.20 + 0.16 * haloBoost);
     }
 
     float filmGrain = (hash12(vUv * 950.0) - 0.5) * 0.010;

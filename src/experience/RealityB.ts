@@ -41,9 +41,9 @@ export class RealityB {
     this.bgTexture = createStudioBackgroundTexture('diet');
     this.scene.background = this.bgTexture;
 
-    // 2. Dedicated PMREM Studio Environment Reflections (Cool Silver & Neutral Softboxes)
+    // 2. High-key bright studio wraparound tent reflections (clean brushed aluminum without dark slate gaps)
     this.scene.environment = envTexture;
-    this.scene.environmentIntensity = 1.35;
+    this.scene.environmentIntensity = 1.05;
 
     // 3. Seamless Brushed Platinum Silver Cyclorama Infinity Cove (NOT plain white!)
     this.cyclorama = createStudioCycloramaMesh('diet');
@@ -82,9 +82,8 @@ export class RealityB {
     this.canMesh.scale.set(1.0, 1.0, 1.0);
     this.scene.add(this.canMesh);
 
-    // 7. High-Clarity Commercial Lighting Rig
-    // Product Key Light: Clean neutral white key revealing brushed aluminum form
-    this.keyLight = new THREE.DirectionalLight(0xf5f8fc, 2.4);
+    // 7. Crisp Matte-Satin Architectural Lighting Rig (even bright aluminum without white hotspot clip)
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
     this.keyLight.position.set(1.8, 3.2, 3.0);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.width = 1024;
@@ -120,32 +119,32 @@ export class RealityB {
     this.stageAmbient.layers.set(1);
     this.scene.add(this.stageAmbient);
 
-    // Fill Light: Soft cool slate-blue fill preventing muddy darks and eliminating center trough
-    this.fillLight = new THREE.DirectionalLight(0xdce6f2, 1.65);
+    // Fill Light: Broad clean neutral studio fill wrapping left & center body evenly
+    this.fillLight = new THREE.DirectionalLight(0xf2f4f7, 1.45);
     this.fillLight.position.set(-1.8, 1.8, 3.0);
     this.fillLight.layers.set(0);
     this.scene.add(this.fillLight);
 
-    // Rim Light Top: Pure razor-white top rim defining lid, tab, and shoulder
-    this.rimLightTop = new THREE.DirectionalLight(0xffffff, 2.8);
+    // Rim Light Top: Refined top rim separating lid and tab without clipping white
+    this.rimLightTop = new THREE.DirectionalLight(0xffffff, 1.85);
     this.rimLightTop.position.set(0.0, 3.8, -2.5);
     this.rimLightTop.layers.set(0);
     this.scene.add(this.rimLightTop);
 
-    // Specular Strip: Crisp vertical highlight down cylinder flank
-    this.specularStrip = new THREE.DirectionalLight(0xffffff, 1.8);
+    // Specular Strip: Gentle flank highlight preserving crisp "Diet" & red script contrast
+    this.specularStrip = new THREE.DirectionalLight(0xffffff, 1.0);
     this.specularStrip.position.set(3.2, 0.1, 0.8);
     this.specularStrip.layers.set(0);
     this.scene.add(this.specularStrip);
 
-    // Flank Kicker: Ice-platinum kicker defining left silhouette
-    this.rimLightFlank = new THREE.DirectionalLight(0xd0e0f2, 1.2);
+    // Flank Kicker: Clean daylight kicker defining left silhouette
+    this.rimLightFlank = new THREE.DirectionalLight(0xeef1f5, 1.25);
     this.rimLightFlank.position.set(-3.2, 0.0, -1.0);
     this.rimLightFlank.layers.set(0);
     this.scene.add(this.rimLightFlank);
 
-    // Ambient: Clean cool silver bounce lighting
-    this.ambientLight = new THREE.AmbientLight(0x282e38, 0.45);
+    // Ambient: Crisp high-key studio bounce preventing muddy shadows
+    this.ambientLight = new THREE.AmbientLight(0xd8dce2, 0.55);
     this.ambientLight.layers.set(0);
     this.scene.add(this.ambientLight);
   }

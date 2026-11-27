@@ -457,8 +457,8 @@ const MOTIF_SPECS: Record<ScribbleMotifId, MotifSpec> = {
 const SOCKET_SPECS: ReadonlyArray<SocketSpec> = [
   {
     id: 'top-right-rim',
-    radiusMultiplier: 1.50,
-    heightMultiplier: 0.80,
+    radiusMultiplier: 1.56,
+    heightMultiplier: 0.86,
     depthOffset: 0.08,
     tiltZ: -0.42,
     scale: 0.62,
@@ -470,8 +470,8 @@ const SOCKET_SPECS: ReadonlyArray<SocketSpec> = [
   },
   {
     id: 'top-left-shoulder',
-    radiusMultiplier: -1.52,
-    heightMultiplier: 0.78,
+    radiusMultiplier: -1.58,
+    heightMultiplier: 0.84,
     depthOffset: 0.06,
     tiltZ: 0.36,
     scale: 0.56,
@@ -483,9 +483,9 @@ const SOCKET_SPECS: ReadonlyArray<SocketSpec> = [
   },
   {
     id: 'crown-top',
-    radiusMultiplier: 0.12,
-    heightMultiplier: 1.15,
-    depthOffset: -0.04,
+    radiusMultiplier: 0.14,
+    heightMultiplier: 1.38,
+    depthOffset: 0.06,
     tiltZ: -0.08,
     scale: 0.60,
     mirrorX: 1,

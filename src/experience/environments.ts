@@ -36,7 +36,7 @@ const CYCLORAMA_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 sweepTint = mix(
       vec3(0.45, 0.025, 0.040), // Warm luminous ruby highlight for Classic
-      vec3(0.11, 0.12, 0.135),  // Restrained brushed-pewter studio sweep for Diet
+      vec3(0.08, 0.085, 0.092), // Subtle matte daylight architectural sweep for Diet
       uIsDiet
     );
     baseCol += sweepTint * (shaftA * 0.28 + shaftB * 0.16) * wallMask;
@@ -107,7 +107,7 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
 
   // Soft directional shadow receiver on Layer 0 for grounded VSM penumbra
   const shadowMat = new THREE.ShadowMaterial({
-    opacity: reality === 'classic' ? 0.24 : 0.20,
+    opacity: reality === 'classic' ? 0.24 : 0.26,
     depthWrite: false,
   });
   const shadowOverlay = new THREE.Mesh(geo.clone(), shadowMat);
@@ -228,52 +228,52 @@ export function createCycloramaTexture(reality: 'classic' | 'diet'): THREE.Canva
       // True brushed platinum silver tones (#929DAE to #363C46), zero whiteout, zero lines.
       // =======================================================================
 
-      // 1. Continuous vertical tonal ramp in restrained smoked pewter (so bright silver can pops!)
+      // 1. High-key matte architectural off-white / pale silver studio stage (matching Diet Coke inspiration)
       const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
-      baseGrad.addColorStop(0.0, '#2c3037'); // Foreground smoked pewter wet floor
-      baseGrad.addColorStop(0.35, '#424750'); // Smooth ground-to-cove blend
-      baseGrad.addColorStop(0.65, '#666c76'); // Mid brushed pewter back wall (keeps black ink legible without competing with chrome can)
-      baseGrad.addColorStop(0.88, '#4c525c'); // Upper wall slate
-      baseGrad.addColorStop(1.0, '#23272d'); // Deep charcoal ceiling vignette
+      baseGrad.addColorStop(0.0, '#7c8189'); // Grounded foreground architectural silver-grey
+      baseGrad.addColorStop(0.35, '#a5aab2'); // Smooth matte floor-to-wall curve
+      baseGrad.addColorStop(0.65, '#cfd3d8'); // Crisp light matte platinum backdrop wall
+      baseGrad.addColorStop(0.88, '#babfc6'); // Soft upper ceiling falloff
+      baseGrad.addColorStop(1.0, '#858a92'); // Subtle grounded studio framing
       ctx.fillStyle = baseGrad;
       ctx.fillRect(0, 0, size, size);
 
-      // 2. Broad, soft, restrained upper-left platinum aura (no bright whitewash overpowering can)
+      // 2. Soft daylight upper-left fill halo (airy matte plaster feel, zero chrome glare)
       const spotGrad = ctx.createRadialGradient(cx, spotY, 0, cx, spotY, size * 0.72);
-      spotGrad.addColorStop(0.0, 'rgba(156, 163, 174, 0.42)');
-      spotGrad.addColorStop(0.28, 'rgba(122, 129, 139, 0.24)');
-      spotGrad.addColorStop(0.58, 'rgba(82, 88, 96, 0.10)');
-      spotGrad.addColorStop(0.85, 'rgba(54, 58, 66, 0.03)');
-      spotGrad.addColorStop(1.0, 'rgba(26, 29, 34, 0.0)');
+      spotGrad.addColorStop(0.0, 'rgba(244, 246, 248, 0.44)');
+      spotGrad.addColorStop(0.28, 'rgba(222, 226, 230, 0.24)');
+      spotGrad.addColorStop(0.58, 'rgba(182, 186, 192, 0.10)');
+      spotGrad.addColorStop(0.85, 'rgba(130, 134, 140, 0.03)');
+      spotGrad.addColorStop(1.0, 'rgba(80, 84, 90, 0.0)');
       ctx.fillStyle = spotGrad;
       ctx.beginPath();
       ctx.arc(cx, spotY, size * 0.72, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Asymmetric soft studio softbox reflection sweep (subtle pewter sheen)
+      // 3. Asymmetric soft studio bounce sweep
       const sweepGrad = ctx.createRadialGradient(cx + size * 0.20, spotY - size * 0.05, 10, cx + size * 0.20, spotY - size * 0.05, size * 0.50);
-      sweepGrad.addColorStop(0.0, 'rgba(126, 132, 142, 0.10)');
-      sweepGrad.addColorStop(0.45, 'rgba(98, 104, 112, 0.05)');
-      sweepGrad.addColorStop(1.0, 'rgba(58, 62, 68, 0.0)');
+      sweepGrad.addColorStop(0.0, 'rgba(228, 231, 235, 0.12)');
+      sweepGrad.addColorStop(0.45, 'rgba(190, 194, 200, 0.05)');
+      sweepGrad.addColorStop(1.0, 'rgba(130, 134, 140, 0.0)');
       ctx.fillStyle = sweepGrad;
       ctx.beginPath();
       ctx.arc(cx + size * 0.20, spotY - size * 0.05, size * 0.50, 0, Math.PI * 2);
       ctx.fill();
 
-      // 4. Subtle downward light dispersion
+      // 4. Soft downward daylight bounce onto floor
       const downGrad = ctx.createRadialGradient(cx, spotY, size * 0.10, cx, size * 0.60, size * 0.55);
-      downGrad.addColorStop(0.0, 'rgba(110, 116, 126, 0.08)');
-      downGrad.addColorStop(0.6, 'rgba(84, 89, 98, 0.03)');
-      downGrad.addColorStop(1.0, 'rgba(50, 54, 60, 0.0)');
+      downGrad.addColorStop(0.0, 'rgba(216, 220, 224, 0.10)');
+      downGrad.addColorStop(0.6, 'rgba(176, 180, 186, 0.04)');
+      downGrad.addColorStop(1.0, 'rgba(120, 124, 130, 0.0)');
       ctx.fillStyle = downGrad;
       ctx.fillRect(0, size * 0.35, size, size * 0.65);
 
-      // 5. Deep charcoal peripheral vignette matching Reality A mood contrast
-      const vignetteGrad = ctx.createRadialGradient(cx, spotY, size * 0.35, cx, spotY, size * 0.85);
+      // 5. Gentle architectural vignette toward outer corners (subtle depth, never muddy charcoal)
+      const vignetteGrad = ctx.createRadialGradient(cx, spotY, size * 0.38, cx, spotY, size * 0.88);
       vignetteGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
-      vignetteGrad.addColorStop(0.55, 'rgba(16, 18, 22, 0.22)');
-      vignetteGrad.addColorStop(0.82, 'rgba(10, 12, 16, 0.52)');
-      vignetteGrad.addColorStop(1.0, 'rgba(5, 6, 9, 0.78)');
+      vignetteGrad.addColorStop(0.55, 'rgba(42, 46, 52, 0.12)');
+      vignetteGrad.addColorStop(0.82, 'rgba(34, 38, 44, 0.28)');
+      vignetteGrad.addColorStop(1.0, 'rgba(22, 25, 30, 0.45)');
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, size, size);
 
@@ -412,11 +412,11 @@ export function createStudioBackgroundTexture(reality: 'classic' | 'diet'): THRE
       grad.addColorStop(0.82, '#380005');
       grad.addColorStop(1.0, '#1c0002');
     } else {
-      grad.addColorStop(0.0, '#6e7580');
-      grad.addColorStop(0.25, '#545b64');
-      grad.addColorStop(0.55, '#3b4048');
-      grad.addColorStop(0.82, '#262a30');
-      grad.addColorStop(1.0, '#14161a');
+      grad.addColorStop(0.0, '#dce0e5');
+      grad.addColorStop(0.25, '#c4c9d0');
+      grad.addColorStop(0.55, '#a2a7af');
+      grad.addColorStop(0.82, '#7d828a');
+      grad.addColorStop(1.0, '#5a5e66');
     }
 
     ctx.fillStyle = grad;
@@ -507,51 +507,52 @@ export function createStudioEnvironmentMap(
     floor.position.y = -2.5;
     envScene.add(floor);
   } else {
-    envScene.background = new THREE.Color(0x22262e);
+    // Bright neutral studio daylight tent eliminating dark slate reflections across silver can center
+    envScene.background = new THREE.Color(0x9ea4ac);
 
-    // Front Hero Softbox: Broad camera-axis platinum diffuser eliminating the dark reflection gap down the hero face
-    const frontBoxGeo = new THREE.PlaneGeometry(5.2, 7.5);
-    const frontBoxMat = new THREE.MeshBasicMaterial({ color: 0xd8e0eb });
+    // Front Hero Softbox: Broad wraparound neutral diffuser illuminating brushed silver cleanly
+    const frontBoxGeo = new THREE.PlaneGeometry(6.5, 8.5);
+    const frontBoxMat = new THREE.MeshBasicMaterial({ color: 0xe6eaef });
     const frontBox = new THREE.Mesh(frontBoxGeo, frontBoxMat);
-    frontBox.position.set(0.0, 1.8, 4.2);
+    frontBox.position.set(0.0, 1.5, 4.4);
     frontBox.lookAt(0, 0, 0);
     envScene.add(frontBox);
 
-    // Key Softbox: Clean neutral white softbox reflector (front-right key)
-    const keyBoxGeo = new THREE.PlaneGeometry(4.8, 6.5);
-    const keyBoxMat = new THREE.MeshBasicMaterial({ color: 0xf4f6fa });
+    // Key Softbox: Crisp studio softbox (controlled brightness to avoid white clipping)
+    const keyBoxGeo = new THREE.PlaneGeometry(5.5, 7.0);
+    const keyBoxMat = new THREE.MeshBasicMaterial({ color: 0xf2f4f7 });
     const keyBox = new THREE.Mesh(keyBoxGeo, keyBoxMat);
     keyBox.position.set(2.8, 3.0, 2.6);
     keyBox.lookAt(0, 0, 0);
     envScene.add(keyBox);
 
-    // Fill Softbox: Soft cool platinum reflector (flank fill)
-    const fillBoxGeo = new THREE.PlaneGeometry(4.2, 6.5);
-    const fillBoxMat = new THREE.MeshBasicMaterial({ color: 0xd4dee8 });
+    // Fill Softbox: Neutral daylight flank fill
+    const fillBoxGeo = new THREE.PlaneGeometry(5.0, 7.5);
+    const fillBoxMat = new THREE.MeshBasicMaterial({ color: 0xe2e6ec });
     const fillBox = new THREE.Mesh(fillBoxGeo, fillBoxMat);
-    fillBox.position.set(-3.2, 1.8, 1.8);
+    fillBox.position.set(-3.2, 1.8, 2.0);
     fillBox.lookAt(0, 0, 0);
     envScene.add(fillBox);
 
     // Rim Kicker: Soft top-back reflector
-    const rimBoxGeo = new THREE.PlaneGeometry(6.5, 2.8);
-    const rimBoxMat = new THREE.MeshBasicMaterial({ color: 0xe8ecf2 });
+    const rimBoxGeo = new THREE.PlaneGeometry(7.0, 3.2);
+    const rimBoxMat = new THREE.MeshBasicMaterial({ color: 0xeceeef });
     const rimBox = new THREE.Mesh(rimBoxGeo, rimBoxMat);
     rimBox.position.set(0.0, 4.0, -3.2);
     rimBox.lookAt(0, 0, 0);
     envScene.add(rimBox);
 
-    // Vertical Highlight Strip: Broad commercial softbox reflection
-    const stripGeo = new THREE.PlaneGeometry(1.2, 7.5);
-    const stripMat = new THREE.MeshBasicMaterial({ color: 0xdde2eb });
+    // Subtle Side Highlight Strip: Soft vertical metallic gradient without harsh flare
+    const stripGeo = new THREE.PlaneGeometry(1.4, 7.5);
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xd8dce2 });
     const strip = new THREE.Mesh(stripGeo, stripMat);
     strip.position.set(3.4, 0.0, 1.2);
     strip.lookAt(0, 0, 0);
     envScene.add(strip);
 
-    // Floor Reflector: Clean silver-graphite ground bounce
+    // Floor Reflector: Clean architectural pale-silver bounce (no muddy bottom shadow on aluminum)
     const floorGeo = new THREE.PlaneGeometry(14, 14);
-    const floorMat = new THREE.MeshBasicMaterial({ color: 0x58606c });
+    const floorMat = new THREE.MeshBasicMaterial({ color: 0xb0b5bd });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -2.5;
