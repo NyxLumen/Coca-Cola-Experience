@@ -59,6 +59,7 @@ export interface ExperienceConfig {
   textureTier: TextureTier;
   autoRotate: boolean;
   autoRotateSpeed?: number;
+  cameraLocked?: boolean;
   exposure: number;
   scribblesEnabled?: boolean;
   fluidConfig?: Partial<FluidConfig>;

@@ -4,20 +4,34 @@ import { AssetValidationViewer } from './viewer/AssetValidationViewer';
 import { DualRealityExperience } from './experience/DualRealityExperience';
 import './App.css';
 
-export type AppViewMode = 'experience' | 'viewer' | 'phase0';
+export type AppViewMode = 'experience' | 'debug' | 'viewer' | 'phase0';
+
+function resolveInitialViewMode(): AppViewMode {
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const params = new URLSearchParams(window.location.search);
+  const viewParam = params.get('view');
+  const debugParam = params.get('debug');
+
+  if (path === '/viewer' || viewParam === 'viewer') return 'viewer';
+  if (path === '/phase0' || viewParam === 'phase0') return 'phase0';
+  if (
+    path === '/debug' ||
+    viewParam === 'debug' ||
+    debugParam === '1' ||
+    debugParam === 'true'
+  ) {
+    return 'debug';
+  }
+  return 'experience';
+}
 
 export default function App() {
-  const [viewMode, setViewMode] = useState<AppViewMode>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const viewParam = params.get('view');
-    if (viewParam === 'viewer') return 'viewer';
-    if (viewParam === 'phase0') return 'phase0';
-    return 'experience'; // Default to Phase 2A Dual-Reality Experience
-  });
+  const [viewMode, setViewMode] = useState<AppViewMode>(resolveInitialViewMode);
 
-  if (viewMode === 'experience') {
+  if (viewMode === 'experience' || viewMode === 'debug') {
     return (
       <DualRealityExperience
+        debugMode={viewMode === 'debug'}
         onBackToViewer={() => setViewMode('viewer')}
         onBackToPhase0={() => setViewMode('phase0')}
       />

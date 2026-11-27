@@ -6,11 +6,13 @@ import type { CompositorMode, ExperienceConfig, ExperienceTelemetry, TextureTier
 import './DualRealityExperience.css';
 
 interface DualRealityExperienceProps {
+  debugMode?: boolean;
   onBackToViewer?: () => void;
   onBackToPhase0?: () => void;
 }
 
 export function DualRealityExperience({
+  debugMode = false,
   onBackToViewer,
   onBackToPhase0,
 }: DualRealityExperienceProps) {
@@ -28,12 +30,13 @@ export function DualRealityExperience({
   const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.55);
   const [exposure, setExposure] = useState<number>(1.05);
 
-  // Fluid Simulation & Scribble Accent Tunable States
+  // Fluid Simulation, Camera Lock & Scribble Accent Tunable States
   const [idleEnabled, setIdleEnabled] = useState<boolean>(true);
   const [scribblesEnabled, setScribblesEnabled] = useState<boolean>(true);
+  const [cameraLocked, setCameraLocked] = useState<boolean>(true);
   const [velocityDissipation, setVelocityDissipation] = useState<number>(0.985);
   const [splatForce, setSplatForce] = useState<number>(4500.0);
-  const [showHud, setShowHud] = useState<boolean>(false);
+  const [showHud, setShowHud] = useState<boolean>(debugMode);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
@@ -69,6 +72,7 @@ export function DualRealityExperience({
     textureTier,
     autoRotate,
     autoRotateSpeed,
+    cameraLocked,
     exposure,
     scribblesEnabled,
     fluidConfig: {
@@ -112,6 +116,7 @@ export function DualRealityExperience({
       if (state.organicScale !== undefined) setOrganicScale(state.organicScale);
       if (state.textureTier !== undefined) setTextureTier(state.textureTier);
       if (state.autoRotate !== undefined) setAutoRotate(state.autoRotate);
+      if (state.cameraLocked !== undefined) setCameraLocked(state.cameraLocked);
       if (state.exposure !== undefined) setExposure(state.exposure);
       if (state.scribblesEnabled !== undefined) setScribblesEnabled(state.scribblesEnabled);
 
@@ -169,6 +174,7 @@ export function DualRealityExperience({
     if (patch.organicScale !== undefined) setOrganicScale(patch.organicScale);
     if (patch.textureTier !== undefined) setTextureTier(patch.textureTier);
     if (patch.autoRotate !== undefined) setAutoRotate(patch.autoRotate);
+    if (patch.cameraLocked !== undefined) setCameraLocked(patch.cameraLocked);
     if (patch.exposure !== undefined) setExposure(patch.exposure);
     if (patch.scribblesEnabled !== undefined) setScribblesEnabled(patch.scribblesEnabled);
 
@@ -208,7 +214,14 @@ export function DualRealityExperience({
     updateConfig({ scribblesEnabled: nextVal });
   }, [scribblesEnabled, updateConfig]);
 
+  const toggleCameraLock = useCallback(() => {
+    const nextVal = !cameraLocked;
+    setCameraLocked(nextVal);
+    updateConfig({ cameraLocked: nextVal });
+  }, [cameraLocked, updateConfig]);
+
   useEffect(() => {
+    if (!debugMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
@@ -219,32 +232,34 @@ export function DualRealityExperience({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [debugMode]);
 
   return (
     <div className="dual-reality-container">
       {/* WebGL Canvas Mount */}
       <div ref={mountRef} className="webgl-canvas-container" />
 
-      {/* Always-accessible HUD Toggle */}
-      <button
-        type="button"
-        className="nav-button"
-        onClick={() => setShowHud((prev) => !prev)}
-        title="Toggle HUD (H)"
-        style={{
-          position: 'fixed',
-          top: '1.15rem',
-          right: '1.25rem',
-          zIndex: 100,
-          opacity: showHud ? 1 : 0.45,
-          backdropFilter: 'blur(8px)',
-        }}
-      >
-        {showHud ? 'Hide HUD (H)' : 'Show HUD (H)'}
-      </button>
+      {/* Debug Menu Toggle (Rendered strictly on debug endpoint) */}
+      {debugMode && (
+        <button
+          type="button"
+          className="nav-button"
+          onClick={() => setShowHud((prev) => !prev)}
+          title="Toggle Debug Menu (H)"
+          style={{
+            position: 'fixed',
+            top: '1.15rem',
+            right: '1.25rem',
+            zIndex: 100,
+            opacity: showHud ? 1 : 0.65,
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          {showHud ? 'Hide Debug (H)' : 'Show Debug (H)'}
+        </button>
+      )}
 
-      {showHud && (
+      {debugMode && showHud && (
         <>
           {/* Header Bar */}
           <header className="experience-header">
@@ -476,6 +491,13 @@ export function DualRealityExperience({
               />
               <span className="slider-val">{autoRotateSpeed.toFixed(2)}</span>
             </div>
+            <button
+              className={`action-btn ${cameraLocked ? 'active' : 'active-blue'}`}
+              onClick={toggleCameraLock}
+              title="Lock or unlock mouse/touch 3D camera orbit & zoom"
+            >
+              {cameraLocked ? '3D Lock: ON' : '3D Lock: OFF'}
+            </button>
             <button className="action-btn" onClick={handleResetCamera}>
               Reset Camera
             </button>

@@ -42,6 +42,7 @@ export class ExperienceEngine {
     textureTier: '2k',
     autoRotate: true,
     autoRotateSpeed: 0.55,
+    cameraLocked: true,
     exposure: 1.05,
     scribblesEnabled: true,
   };
@@ -125,7 +126,7 @@ export class ExperienceEngine {
     // Camera observes both Layer 0 (Commercial Product) and Layer 1 (Stage & Cyclorama)
     this.camera.layers.enable(1);
 
-    // 3. OrbitControls
+    // 3. OrbitControls (locked by default so user drag/touch drives fluid reveal instead of tumbling the stage)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
@@ -135,6 +136,7 @@ export class ExperienceEngine {
     this.controls.addEventListener('change', () => {
       this.shadowNeedsUpdate = true;
     });
+    this.applyCameraLock();
 
     // 4. Asset Manager
     this.assetManager = new AssetManager();
@@ -399,8 +401,22 @@ export class ExperienceEngine {
       this.scribbleSystem.setEnabled(newConfig.scribblesEnabled);
     }
 
+    if (newConfig.cameraLocked !== undefined) {
+      this.applyCameraLock();
+    }
+
     this.applyConfigToCompositor();
     this.shadowNeedsUpdate = true;
+  }
+
+  private applyCameraLock(): void {
+    const locked = this.config.cameraLocked ?? true;
+    this.controls.enabled = !locked;
+    this.controls.enableRotate = !locked;
+    this.controls.enableZoom = !locked;
+    this.controls.enablePan = !locked;
+    // Allow page scroll on touch when 3D orbit is locked; restore 'none' when unlocked in debug mode
+    this.renderer.domElement.style.touchAction = locked ? 'pan-y' : 'none';
   }
 
   private changeTextureTier(tier: TextureTier): void {
@@ -492,7 +508,7 @@ export class ExperienceEngine {
         this.motionController.applyTransforms(this.realityA.canMesh, this.realityB.canMesh);
       }
 
-      const controlsMoved = this.controls.update();
+      const controlsMoved = !(this.config.cameraLocked ?? true) && this.controls.update();
       if (controlsMoved) {
         this.shadowNeedsUpdate = true;
       }
