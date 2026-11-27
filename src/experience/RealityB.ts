@@ -47,14 +47,16 @@ export class RealityB {
     this.cyclorama.layers.set(1);
     this.scene.add(this.cyclorama);
 
-    // 4. Luminous Platinum Liquid Light Caustic Pool
+    // 4. Ground Caustic Glow disabled for clean floating presentation
     this.causticGlow = createCausticGlowMesh('diet');
     this.causticGlow.layers.set(0);
+    this.causticGlow.visible = false;
     this.scene.add(this.causticGlow);
 
-    // 5. Multi-Lobe Campaign Grounding Shadow (Graphite Tint)
+    // 5. Contact Shadow disabled so floating can relies solely on clean VSM directional shadow
     this.contactShadow = createCampaignContactShadow('diet');
     this.contactShadow.layers.set(0);
+    this.contactShadow.visible = false;
     this.scene.add(this.contactShadow);
 
     // 6. Canonical PBR Can Mesh with Identical Dynamic Hero Orientation
@@ -78,8 +80,10 @@ export class RealityB {
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.width = 1024;
     this.keyLight.shadow.mapSize.height = 1024;
-    this.keyLight.shadow.bias = -0.0001;
-    this.keyLight.shadow.normalBias = 0.015;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.02;
+    this.keyLight.shadow.radius = 5.5;
+    this.keyLight.shadow.blurSamples = 14;
 
     // Matching tuned shadow frustum
     const shadowD = 1.25;

@@ -1,15 +1,62 @@
 import * as THREE from 'three';
 
+const CYCLORAMA_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const CYCLORAMA_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D tBaseCyclorama;
+  uniform float uTime;
+  uniform float uIsDiet;
+
+  varying vec2 vUv;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec3 baseCol = texture2D(tBaseCyclorama, vUv).rgb;
+
+    // 1. Slow drifting diagonal studio gobo / softbox sweep across back cove
+    float sweepCoord = vUv.x * 0.85 + vUv.y * 0.55;
+    float sweepPhase = sin(uTime * 0.24) * 0.14;
+    float shaftA = exp(-pow((sweepCoord - (0.62 + sweepPhase)) * 5.2, 2.0));
+    float shaftB = exp(-pow((sweepCoord - (0.98 - sweepPhase * 0.7)) * 4.4, 2.0));
+    float wallMask = smoothstep(0.28, 0.75, vUv.y);
+
+    vec3 sweepTint = mix(
+      vec3(0.45, 0.025, 0.040), // Warm luminous ruby highlight for Classic
+      vec3(0.18, 0.23, 0.30),   // Cool platinum silver light sweep for Diet
+      uIsDiet
+    );
+    baseCol += sweepTint * (shaftA * 0.28 + shaftB * 0.16) * wallMask;
+
+    // 2. Subtle photographic film grain to enrich large tonal spans
+    float grain = (hash12(vUv * 1200.0 + fract(uTime * 0.37) * 91.0) - 0.5) * 0.010;
+    baseCol = max(vec3(0.0), baseCol + grain);
+
+    gl_FragColor = vec4(baseCol, 1.0);
+  }
+`;
+
 /**
  * Creates a seamless studio cyclorama (infinity cove) mesh that seamlessly connects
  * the reflective floor to a curved back wall with continuous C^2 curvature.
  * Eliminates all visible shelf/tabletop horizontal edges, kinking, or horizon seams.
  */
 export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Mesh {
-  const width = 18;
-  const depth = 14;
-  // 6 segments along X, 48 segments along Z for an ultra-smooth continuous curve
-  const geo = new THREE.PlaneGeometry(width, depth, 6, 48);
+  const width = 26;
+  const depth = 18;
+  // 8 segments along X, 56 segments along Z for an ultra-smooth continuous curve
+  const geo = new THREE.PlaneGeometry(width, depth, 8, 56);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -17,24 +64,18 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
 
   // Continuous Asymptotic Sweep:
   // Instead of an abrupt bend right behind the can (which looks like a desk edge),
-  // the cove curves continuously and asymptotically from z = +1.6 all the way back to z = -7.0.
-  // Formula: y(z) = -1.15 + 6.8 * t^2.4 where t = clamp((1.6 - z) / 6.4, 0, 1)
-  // At z = 1.6, t = 0, dy/dz = 0, d^2y/dz^2 = 0.
-  // This produces zero crease, zero horizon line, and zero tabletop appearance.
+  // the cove curves continuously and asymptotically from z = +1.6 all the way back to z = -9.0.
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
 
-    const t = Math.min(1.0, Math.max(0.0, (1.6 - z) / 6.6));
+    const t = Math.min(1.0, Math.max(0.0, (1.6 - z) / 7.4));
     // Smooth power curve with zero first and second derivatives at t = 0
-    const curve = Math.pow(t, 2.4);
-    pos.setY(i, -1.15 + curve * 6.6);
-    pos.setZ(i, z - curve * 1.4);
+    const curve = Math.pow(t, 2.35);
+    pos.setY(i, -1.15 + curve * 7.6);
+    pos.setZ(i, z - curve * 1.5);
 
-    // Calibrate UVs:
-    // u: 0.0 (left, x = -9) to 1.0 (right, x = +9)
     const u = (x + width * 0.5) / width;
-    // v: 0.0 at floor front (z = +7) up to 1.0 at back wall top (z = -7)
     const v = (-z + depth * 0.5) / depth;
     uvs.setXY(i, u, v);
   }
@@ -44,28 +85,27 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
 
   const texture = createCycloramaTexture(reality);
 
-  let mat: THREE.MeshBasicMaterial;
-  if (reality === 'classic') {
-    // Reality A: Rich, multi-tonal, luminous Coca-Cola Red Cyclorama (Commercial Studio Quality)
-    mat = new THREE.MeshBasicMaterial({
-      name: 'Cyclorama_ClassicCoke_Material',
-      map: texture,
-    });
-  } else {
-    // Reality B: Sophisticated, Platinum Silver Cyclorama (Commercial Studio Quality, NOT white!)
-    mat = new THREE.MeshBasicMaterial({
-      name: 'Cyclorama_DietCoke_Material',
-      map: texture,
-    });
-  }
+  const mat = new THREE.ShaderMaterial({
+    name: reality === 'classic' ? 'Cyclorama_ClassicCoke_Shader' : 'Cyclorama_DietCoke_Shader',
+    vertexShader: CYCLORAMA_VERTEX_SHADER,
+    fragmentShader: CYCLORAMA_FRAGMENT_SHADER,
+    uniforms: {
+      tBaseCyclorama: { value: texture },
+      uTime: { value: 0.0 },
+      uIsDiet: { value: reality === 'diet' ? 1.0 : 0.0 },
+    },
+    depthWrite: false,
+    toneMapped: false,
+  });
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = `Cyclorama_${reality}`;
+  mesh.renderOrder = -100;
   mesh.layers.set(1);
 
-  // Soft directional shadow receiver on Layer 0 for subtle ground shadow integration
+  // Soft directional shadow receiver on Layer 0 for grounded VSM penumbra
   const shadowMat = new THREE.ShadowMaterial({
-    opacity: reality === 'classic' ? 0.30 : 0.24,
+    opacity: reality === 'classic' ? 0.24 : 0.20,
     depthWrite: false,
   });
   const shadowOverlay = new THREE.Mesh(geo.clone(), shadowMat);
@@ -75,6 +115,19 @@ export function createStudioCycloramaMesh(reality: 'classic' | 'diet'): THREE.Me
   mesh.add(shadowOverlay);
 
   return mesh;
+}
+
+/**
+ * Updates animated cyclorama lighting sweeps and caustic pool breathing.
+ */
+export function updateStudioAtmosphere(
+  cyclorama: THREE.Mesh | undefined,
+  _causticGlow: THREE.Mesh | undefined,
+  timeSec: number
+): void {
+  if (cyclorama && cyclorama.material instanceof THREE.ShaderMaterial) {
+    cyclorama.material.uniforms.uTime.value = timeSec;
+  }
 }
 
 /**
@@ -293,37 +346,21 @@ export function createCausticGlowMesh(reality: 'classic' | 'diet'): THREE.Mesh {
     const cx = size * 0.5;
     const cy = size * 0.5;
 
-    // Soft, diffused liquid light bloom
-    const gradPool = ctx.createRadialGradient(cx, cy, 10, cx, cy, 210);
+    // Soft, diffused liquid light bloom (single smooth falloff, no concentric donut ring)
+    const gradPool = ctx.createRadialGradient(cx, cy, 4, cx, cy, 220);
     if (reality === 'classic') {
-      gradPool.addColorStop(0.0, 'rgba(255, 45, 55, 0.65)');
-      gradPool.addColorStop(0.35, 'rgba(220, 10, 25, 0.35)');
-      gradPool.addColorStop(0.70, 'rgba(160, 0, 15, 0.10)');
+      gradPool.addColorStop(0.0, 'rgba(255, 50, 58, 0.50)');
+      gradPool.addColorStop(0.35, 'rgba(220, 12, 26, 0.26)');
+      gradPool.addColorStop(0.70, 'rgba(160, 0, 15, 0.08)');
       gradPool.addColorStop(1.0, 'rgba(120, 0, 10, 0.0)');
     } else {
-      gradPool.addColorStop(0.0, 'rgba(215, 235, 255, 0.60)');
-      gradPool.addColorStop(0.35, 'rgba(175, 205, 235, 0.30)');
-      gradPool.addColorStop(0.70, 'rgba(135, 170, 205, 0.08)');
+      gradPool.addColorStop(0.0, 'rgba(220, 238, 255, 0.45)');
+      gradPool.addColorStop(0.35, 'rgba(180, 208, 235, 0.22)');
+      gradPool.addColorStop(0.70, 'rgba(135, 170, 205, 0.06)');
       gradPool.addColorStop(1.0, 'rgba(95, 125, 155, 0.0)');
     }
     ctx.fillStyle = gradPool;
     ctx.fillRect(0, 0, size, size);
-
-    // Subtle sub-can core refraction halo
-    const gradCore = ctx.createRadialGradient(cx, cy, 40, cx, cy, 110);
-    if (reality === 'classic') {
-      gradCore.addColorStop(0.0, 'rgba(255, 70, 60, 0.0)');
-      gradCore.addColorStop(0.5, 'rgba(255, 50, 45, 0.40)');
-      gradCore.addColorStop(1.0, 'rgba(200, 0, 20, 0.0)');
-    } else {
-      gradCore.addColorStop(0.0, 'rgba(235, 245, 255, 0.0)');
-      gradCore.addColorStop(0.5, 'rgba(215, 235, 255, 0.40)');
-      gradCore.addColorStop(1.0, 'rgba(145, 185, 225, 0.0)');
-    }
-    ctx.fillStyle = gradCore;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 110, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -335,7 +372,7 @@ export function createCausticGlowMesh(reality: 'classic' | 'diet'): THREE.Mesh {
     map: texture,
     transparent: true,
     blending: THREE.AdditiveBlending,
-    opacity: 0.55,
+    opacity: 0.36,
     depthWrite: false,
   });
 
@@ -588,12 +625,12 @@ export function createCampaignContactShadow(reality: 'classic' | 'diet'): THREE.
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
-  const shadowGeo = new THREE.PlaneGeometry(2.4, 2.4);
+  const shadowGeo = new THREE.PlaneGeometry(2.2, 2.2);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     depthWrite: false,
-    opacity: 0.82,
+    opacity: 0.62,
   });
 
   const mesh = new THREE.Mesh(shadowGeo, shadowMat);

@@ -33,7 +33,7 @@ export function DualRealityExperience({
   const [scribblesEnabled, setScribblesEnabled] = useState<boolean>(true);
   const [velocityDissipation, setVelocityDissipation] = useState<number>(0.985);
   const [splatForce, setSplatForce] = useState<number>(4500.0);
-  const [showHud, setShowHud] = useState<boolean>(true);
+  const [showHud, setShowHud] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)

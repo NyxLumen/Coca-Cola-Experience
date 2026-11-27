@@ -5,7 +5,7 @@ import { RealityA } from './RealityA';
 import { RealityB } from './RealityB';
 import { Compositor } from './Compositor';
 import { FluidSimulation } from '../fluid/FluidSimulation';
-import { createStudioEnvironmentMap } from './environments';
+import { createStudioEnvironmentMap, updateStudioAtmosphere } from './environments';
 import { ProductMotionController } from './ProductMotionController';
 import { TransitionChoreographer } from './TransitionChoreographer';
 import {
@@ -13,6 +13,7 @@ import {
   type ScribbleMotifId,
   type ScribbleSocketId,
 } from './ScribbleAccentSystem';
+import { BackgroundAtmosphereSystem } from './BackgroundAtmosphereSystem';
 import type { ExperienceConfig, ExperienceTelemetry, TextureTier, TransitionState } from './types';
 
 const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.10, 4.95);
@@ -28,6 +29,7 @@ export class ExperienceEngine {
   public compositor: Compositor | null = null;
   public fluidSimulation: FluidSimulation | null = null;
   public scribbleSystem: ScribbleAccentSystem | null = null;
+  public atmosphereSystem: BackgroundAtmosphereSystem | null = null;
   public envTextureA: THREE.Texture | null = null;
   public envTextureB: THREE.Texture | null = null;
 
@@ -63,6 +65,7 @@ export class ExperienceEngine {
 
   // Narrowest Deterministic Shadow Synchronization State
   private shadowNeedsUpdate: boolean = true;
+  private elapsedSec: number = 0;
   private lastPointerNormX: number = 0.5;
   private lastPointerNormY: number = 0.5;
   private hasLastPointer: boolean = false;
@@ -110,7 +113,7 @@ export class ExperienceEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = this.config.exposure;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.info.autoReset = false;
@@ -204,6 +207,7 @@ export class ExperienceEngine {
       const dy = normY - this.lastPointerNormY;
       this.scribbleSystem?.notifyPointerMotion(normX, normY, dx, dy);
     }
+    this.atmosphereSystem?.setPointerNormalized(normX, normY);
     this.lastPointerNormX = normX;
     this.lastPointerNormY = normY;
     this.hasLastPointer = true;
@@ -299,6 +303,13 @@ export class ExperienceEngine {
       );
       this.realityA.scene.add(this.scribbleSystem.groupA);
       this.realityB.scene.add(this.scribbleSystem.groupB);
+
+      // Dual-Reality 3D Background Worlds (Liquid Orbs/Bubbles vs Ice Crystals/Sparkles)
+      this.atmosphereSystem = new BackgroundAtmosphereSystem(
+        Math.min(window.devicePixelRatio || 1, 2)
+      );
+      this.realityA.scene.add(this.atmosphereSystem.groupA);
+      this.realityB.scene.add(this.atmosphereSystem.groupB);
 
       // Deterministic Shadow & Pipeline Initialization:
       // 1. Sync initial product transforms across both realities via shared motion controller
@@ -437,6 +448,10 @@ export class ExperienceEngine {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);
 
+    if (this.atmosphereSystem) {
+      this.atmosphereSystem.setPixelRatio(dpr);
+    }
+
     if (this.fluidSimulation) {
       this.fluidSimulation.resize(width, height);
     }
@@ -483,10 +498,20 @@ export class ExperienceEngine {
       const shouldUpdateShadows = transformChanged || this.shadowNeedsUpdate;
 
       const currentMode = this.config.mode;
+      this.elapsedSec += deltaSec;
 
       // Update sparse dual-reality scribble accents around the can silhouette
       if (this.scribbleSystem && this.realityA) {
         this.scribbleSystem.update(deltaSec, this.camera, this.realityA.canMesh, currentMode);
+      }
+
+      // Update dual-reality background atmosphere, props, and animated studio sweeps
+      if (this.atmosphereSystem) {
+        this.atmosphereSystem.update(deltaSec, currentMode);
+      }
+      if (this.realityA && this.realityB) {
+        updateStudioAtmosphere(this.realityA.cyclorama, this.realityA.causticGlow, this.elapsedSec);
+        updateStudioAtmosphere(this.realityB.cyclorama, this.realityB.causticGlow, this.elapsedSec);
       }
 
       // Step GPU Fluid Simulation (only active when fluid transition or diagnostic modes require it)
@@ -647,6 +672,11 @@ export class ExperienceEngine {
     if (this.scribbleSystem) {
       this.scribbleSystem.dispose();
       this.scribbleSystem = null;
+    }
+
+    if (this.atmosphereSystem) {
+      this.atmosphereSystem.dispose();
+      this.atmosphereSystem = null;
     }
 
     if (this.unsubscribeTransition) {
