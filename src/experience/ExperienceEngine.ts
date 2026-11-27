@@ -74,12 +74,19 @@ export class ExperienceEngine {
   private pendingUiClassic: THREE.Texture | null = null;
   private pendingUiDiet: THREE.Texture | null = null;
   private pendingUiEnabled: boolean = false;
-  private pendingScribbleTexA: THREE.Texture | null = null;
-  private pendingScribbleTexB: THREE.Texture | null = null;
-  private pendingScribbleRect: readonly [number, number, number, number] = [0, 0, 0, 0];
-  private pendingScribbleRows: number = 4;
-  private pendingScribbleHead: number = 0;
-  private pendingScribbleTail: number = 0;
+  private pendingBoilRate: number = 7.5;
+  private pendingBrushSlots: Array<{
+    texA: THREE.Texture | null;
+    texB: THREE.Texture | null;
+    rectUv: readonly [number, number, number, number];
+    rows: number;
+    head: number;
+    tail: number;
+  }> = [
+    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 1, head: 0, tail: 0 },
+    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 3, head: 0, tail: 0 },
+    { texA: null, texB: null, rectUv: [0, 0, 0, 0], rows: 4, head: 0, tail: 0 },
+  ];
 
   constructor(
     container: HTMLElement,
@@ -378,14 +385,19 @@ export class ExperienceEngine {
     }
     this.compositor.setHeroUiTextures(this.pendingUiClassic, this.pendingUiDiet);
     this.compositor.setHeroUiEnabled(this.pendingUiEnabled);
-    this.compositor.setHeroScribbleState(
-      this.pendingScribbleTexA,
-      this.pendingScribbleTexB,
-      this.pendingScribbleRect,
-      this.pendingScribbleRows,
-      this.pendingScribbleHead,
-      this.pendingScribbleTail
-    );
+    this.compositor.setHeroBoilRate(this.pendingBoilRate);
+    for (let i = 0; i < 3; i++) {
+      const s = this.pendingBrushSlots[i];
+      this.compositor.setHeroBrushSlotState(
+        i as 0 | 1 | 2,
+        s.texA,
+        s.texB,
+        s.rectUv,
+        s.rows,
+        s.head,
+        s.tail
+      );
+    }
   }
 
   public setConfig(newConfig: Partial<ExperienceConfig>): void {
@@ -466,7 +478,13 @@ export class ExperienceEngine {
     this.compositor?.setHeroUiEnabled(enabled);
   }
 
-  public setHeroScribbleState(
+  public setHeroBoilRate(rate: number): void {
+    this.pendingBoilRate = rate;
+    this.compositor?.setHeroBoilRate(rate);
+  }
+
+  public setHeroBrushSlotState(
+    slot: 0 | 1 | 2,
     texA: THREE.Texture | null,
     texB: THREE.Texture | null,
     rectUv?: readonly [number, number, number, number],
@@ -474,13 +492,14 @@ export class ExperienceEngine {
     head?: number,
     tail?: number
   ): void {
-    this.pendingScribbleTexA = texA;
-    this.pendingScribbleTexB = texB;
-    if (rectUv) this.pendingScribbleRect = rectUv;
-    if (rows !== undefined) this.pendingScribbleRows = rows;
-    if (head !== undefined) this.pendingScribbleHead = head;
-    if (tail !== undefined) this.pendingScribbleTail = tail;
-    this.compositor?.setHeroScribbleState(texA, texB, rectUv, rows, head, tail);
+    const cur = this.pendingBrushSlots[slot];
+    cur.texA = texA;
+    cur.texB = texB;
+    if (rectUv) cur.rectUv = rectUv;
+    if (rows !== undefined) cur.rows = rows;
+    if (head !== undefined) cur.head = head;
+    if (tail !== undefined) cur.tail = tail;
+    this.compositor?.setHeroBrushSlotState(slot, texA, texB, rectUv, rows, head, tail);
   }
 
   public getTransitionState(): TransitionState {

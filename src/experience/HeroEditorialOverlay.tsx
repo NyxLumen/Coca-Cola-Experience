@@ -5,9 +5,11 @@ import type { ExperienceEngine } from './ExperienceEngine';
 import {
   CLASSIC_PAINT_THEME,
   DIET_PAINT_THEME,
+  buildRealMagicVariations,
   buildScribbleCopyVariations,
+  buildTryCtaVariations,
   paintHeroOverlayToCanvas,
-  type BakedScribbleVariation,
+  type BakedBrushSlotSet,
 } from './heroCanvasPainter';
 import './HeroEditorialOverlay.css';
 
@@ -296,10 +298,29 @@ export function HeroEditorialOverlay({
   const texARef = useRef<THREE.CanvasTexture | null>(null);
   const texBRef = useRef<THREE.CanvasTexture | null>(null);
   const lastTexSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
-  const bakedScribblesRef = useRef<{
-    rectUv: readonly [number, number, number, number];
-    variations: BakedScribbleVariation[];
-  } | null>(null);
+  const lastBrushKeyRef = useRef<string>('');
+  const bakedSlotsRef = useRef<{
+    magic: BakedBrushSlotSet | null;
+    tryCta: BakedBrushSlotSet | null;
+    scribble: BakedBrushSlotSet | null;
+  }>({
+    magic: null,
+    tryCta: null,
+    scribble: null,
+  });
+
+  const disposeBrushSlots = useCallback(() => {
+    const slots = bakedSlotsRef.current;
+    for (const set of [slots.magic, slots.tryCta, slots.scribble]) {
+      if (!set) continue;
+      for (const v of set.variations) {
+        v.texA.dispose();
+        v.texB.dispose();
+      }
+    }
+    bakedSlotsRef.current = { magic: null, tryCta: null, scribble: null };
+    lastBrushKeyRef.current = '';
+  }, []);
 
   const langPopoverId = useId();
   const drawerId = useId();
@@ -393,19 +414,21 @@ export function HeroEditorialOverlay({
     engine.setHeroUiTextures(texARef.current, texBRef.current);
     engine.setHeroUiEnabled(true);
 
-    if (scrAnchor) {
-      const prev = bakedScribblesRef.current;
-      if (prev) {
-        for (const v of prev.variations) {
-          v.texA.dispose();
-          v.texB.dispose();
-        }
-      }
-      bakedScribblesRef.current = buildScribbleCopyVariations(scrAnchor, w, h, dpr);
+    const brushKey = `${pixelW}x${pixelH}:${locale}`;
+    if (lastBrushKeyRef.current !== brushKey) {
+      disposeBrushSlots();
+      const magicEl = elA.querySelector<HTMLElement>('[data-canvas-brush="real-magic"]');
+      const tryEl = elA.querySelector<HTMLElement>('[data-canvas-brush="try-something-else"]');
+      bakedSlotsRef.current = {
+        magic: magicEl ? buildRealMagicVariations(magicEl, w, h, dpr) : null,
+        tryCta: tryEl ? buildTryCtaVariations(tryEl, copy.tryLines, w, h, dpr) : null,
+        scribble: scrAnchor ? buildScribbleCopyVariations(scrAnchor, w, h, dpr) : null,
+      };
+      lastBrushKeyRef.current = brushKey;
     }
 
     setCompositorUiReady(true);
-  }, [engine]);
+  }, [copy.tryLines, disposeBrushSlots, engine, locale]);
 
   // Repaint pixel-locked GPU UI layers whenever fonts load, window resizes, or state updates
   useLayoutEffect(() => {
@@ -441,7 +464,7 @@ export function HeroEditorialOverlay({
     };
   }, []);
 
-  // Animate cycling scribbled copy variations every ~3.75s (draw-in -> hold -> wipe-out -> next)
+  // Animate all 3 hand-brushed slots independently across ~3.5-4.2s draw/hold/wipe cycles + 7.5fps boil jitter
   useEffect(() => {
     if (!engine) return;
 
@@ -450,47 +473,71 @@ export function HeroEditorialOverlay({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    engine.setHeroBoilRate(reducedMotion ? 0.0 : 7.5);
+
+    interface SlotSchedule {
+      slot: 0 | 1 | 2;
+      key: 'magic' | 'tryCta' | 'scribble';
+      alwaysVisible?: boolean;
+      cycleSec: number;
+      drawInSec: number;
+      holdEndSec: number;
+      wipeEndSec: number;
+      offsetSec: number;
+    }
+
+    // Slot 0 ("Real Magic") stays continuously visible with live boil jitter;
+    // Slots 1 & 2 cycle through copy & brush variations on 3.5-3.9s draw/hold/wipe cadences.
+    const schedules: ReadonlyArray<SlotSchedule> = [
+      { slot: 0, key: 'magic', alwaysVisible: true, cycleSec: 4.0, drawInSec: 0, holdEndSec: 4.0, wipeEndSec: 4.0, offsetSec: 0 },
+      { slot: 1, key: 'tryCta', cycleSec: 3.85, drawInSec: 0.42, holdEndSec: 3.20, wipeEndSec: 3.64, offsetSec: 0.55 },
+      { slot: 2, key: 'scribble', cycleSec: 3.55, drawInSec: 0.48, holdEndSec: 2.95, wipeEndSec: 3.36, offsetSec: 0.52 },
+    ];
+
     let rafId: number | null = null;
-    const cycleSec = 3.75;
-    const drawInSec = 0.52;
-    const holdEndSec = 3.12;
-    const wipeEndSec = 3.55;
     const startMs = performance.now();
 
     const tick = (nowMs: number) => {
-      const baked = bakedScribblesRef.current;
-      if (baked && baked.variations.length > 0) {
-        if (reducedMotion) {
+      const elapsedSec = (nowMs - startMs) * 0.001;
+      const allSlots = bakedSlotsRef.current;
+
+      for (const cfg of schedules) {
+        const baked = allSlots[cfg.key];
+        if (!baked || baked.variations.length === 0) continue;
+
+        if (reducedMotion || cfg.alwaysVisible) {
           const item = baked.variations[0];
-          engine.setHeroScribbleState(item.texA, item.texB, baked.rectUv, item.rows, 1.0, 0.0);
-          return;
+          engine.setHeroBrushSlotState(cfg.slot, item.texA, item.texB, baked.rectUv, item.rows, 1.0, 0.0);
+          continue;
         }
 
-        const totalSec = (nowMs - startMs) * 0.001;
-        const varIdx = Math.floor(totalSec / cycleSec) % baked.variations.length;
-        const localT = totalSec % cycleSec;
+        const t = elapsedSec + cfg.offsetSec;
+        const varIdx = Math.floor(t / cfg.cycleSec) % baked.variations.length;
+        const localT = t % cfg.cycleSec;
 
         let head = 1.0;
         let tail = 0.0;
-        if (localT < drawInSec) {
-          head = easeOutCubic(localT / drawInSec);
+        if (localT < cfg.drawInSec) {
+          head = easeOutCubic(localT / cfg.drawInSec);
           tail = 0.0;
-        } else if (localT < holdEndSec) {
+        } else if (localT < cfg.holdEndSec) {
           head = 1.0;
           tail = 0.0;
-        } else if (localT < wipeEndSec) {
+        } else if (localT < cfg.wipeEndSec) {
           head = 1.0;
-          tail = easeInOutCubic((localT - holdEndSec) / (wipeEndSec - holdEndSec));
+          tail = easeInOutCubic((localT - cfg.holdEndSec) / (cfg.wipeEndSec - cfg.holdEndSec));
         } else {
           head = 0.0;
           tail = 0.0;
         }
 
         const item = baked.variations[varIdx];
-        engine.setHeroScribbleState(item.texA, item.texB, baked.rectUv, item.rows, head, tail);
+        engine.setHeroBrushSlotState(cfg.slot, item.texA, item.texB, baked.rectUv, item.rows, head, tail);
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (!reducedMotion) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
     rafId = requestAnimationFrame(tick);
@@ -504,20 +551,16 @@ export function HeroEditorialOverlay({
     return () => {
       engine?.setHeroUiEnabled(false);
       engine?.setHeroUiTextures(null, null);
-      engine?.setHeroScribbleState(null, null, [0, 0, 0, 0], 4, 0, 0);
+      engine?.setHeroBrushSlotState(0, null, null, [0, 0, 0, 0], 1, 0, 0);
+      engine?.setHeroBrushSlotState(1, null, null, [0, 0, 0, 0], 3, 0, 0);
+      engine?.setHeroBrushSlotState(2, null, null, [0, 0, 0, 0], 4, 0, 0);
       texARef.current?.dispose();
       texBRef.current?.dispose();
       texARef.current = null;
       texBRef.current = null;
-      if (bakedScribblesRef.current) {
-        for (const v of bakedScribblesRef.current.variations) {
-          v.texA.dispose();
-          v.texB.dispose();
-        }
-        bakedScribblesRef.current = null;
-      }
+      disposeBrushSlots();
     };
-  }, [engine]);
+  }, [disposeBrushSlots, engine]);
 
   const formattedSlide = `0${activeBeat + 1} / 03`;
 

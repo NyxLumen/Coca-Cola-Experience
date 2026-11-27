@@ -27,12 +27,23 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D tFluidPressure;
   uniform sampler2D tFluidDivergence;
 
-  // Dual-Reality Fluid-Masked Editorial Typography & Animated Scribbled Copy Layers
+  // Dual-Reality Fluid-Masked Editorial Typography & 3 Animated Brush-Boil Slots
   uniform sampler2D tUiClassic;
   uniform sampler2D tUiDiet;
+  uniform sampler2D tRealMagicA;
+  uniform sampler2D tRealMagicB;
+  uniform sampler2D tTryCtaA;
+  uniform sampler2D tTryCtaB;
   uniform sampler2D tScribbleCopyA;
   uniform sampler2D tScribbleCopyB;
   uniform float uUiEnabled;
+  uniform float uBoilRate;
+  uniform vec4 uRealMagicRect;
+  uniform float uRealMagicRows;
+  uniform vec2 uRealMagicProgress;
+  uniform vec4 uTryCtaRect;
+  uniform float uTryCtaRows;
+  uniform vec2 uTryCtaProgress;
   uniform vec4 uScribbleRect;
   uniform float uScribbleRows;
   uniform vec2 uScribbleProgress;
@@ -102,6 +113,45 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     ), 0.0, 1.0);
   }
 
+  vec3 compositeBrushSlot(
+    vec3 outRgb,
+    sampler2D texA,
+    sampler2D texB,
+    vec4 rectUv,
+    float rowsCount,
+    vec2 progress,
+    float inkMask,
+    float boilPhase
+  ) {
+    if (rectUv.z <= 0.001 || rectUv.w <= 0.001) return outRgb;
+
+    vec2 sUv = (vUv - rectUv.xy) / rectUv.zw;
+    if (sUv.x < 0.0 || sUv.x > 1.0 || sUv.y < 0.0 || sUv.y > 1.0) return outRgb;
+
+    float rows = max(rowsCount, 1.0);
+    float rowIdx = floor(clamp(1.0 - sUv.y, 0.0, 0.999) * rows);
+    float rowStep = 0.16 / rows;
+    float span = max(1.0 - (rows - 1.0) * rowStep, 0.25);
+    float localHead = clamp((progress.x - rowIdx * rowStep) / span, 0.0, 1.0);
+    float localTail = clamp((progress.y - rowIdx * rowStep) / span, 0.0, 1.0);
+
+    float headSweep = mix(-0.08, 1.08, localHead);
+    float tailSweep = mix(-0.08, 1.08, localTail);
+    float drawMask = (1.0 - smoothstep(headSweep - 0.08, headSweep, sUv.x))
+                   * smoothstep(tailSweep, tailSweep + 0.08, sUv.x);
+    if (drawMask <= 0.002) return outRgb;
+
+    // 3-frame vertical boil atlas: frame 0 top -> WebGL v in [2/3..1], frame 2 bottom -> [0..1/3]
+    float boilIdx = (uBoilRate > 0.01) ? floor(mod(uTime * uBoilRate + boilPhase, 3.0)) : 0.0;
+    float atlasV = ((2.0 - boilIdx) + clamp(sUv.y, 0.008, 0.992)) / 3.0;
+    vec2 sampleUv = vec2(clamp(sUv.x, 0.002, 0.998), atlasV);
+
+    vec4 scrA = texture2D(texA, sampleUv);
+    vec4 scrB = texture2D(texB, sampleUv);
+    vec4 activeScr = mix(scrA, scrB, inkMask) * drawMask;
+    return outRgb * (1.0 - activeScr.a) + activeScr.rgb;
+  }
+
   vec3 applyDualUi(vec3 baseRgb, float realityMask) {
     if (uUiEnabled < 0.5) return baseRgb;
 
@@ -114,29 +164,9 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
     // CanvasTextures retain premultiplied RGB from HTML5 2D Canvas
     vec3 outRgb = baseRgb * (1.0 - activeUi.a) + activeUi.rgb;
 
-    if (uScribbleRect.z > 0.001 && uScribbleRect.w > 0.001) {
-      vec2 sUv = (vUv - uScribbleRect.xy) / uScribbleRect.zw;
-      if (sUv.x >= 0.0 && sUv.x <= 1.0 && sUv.y >= 0.0 && sUv.y <= 1.0) {
-        float rows = max(uScribbleRows, 1.0);
-        float rowIdx = floor(clamp(1.0 - sUv.y, 0.0, 0.999) * rows);
-        float rowStep = 0.16 / rows;
-        float span = max(1.0 - (rows - 1.0) * rowStep, 0.25);
-        float localHead = clamp((uScribbleProgress.x - rowIdx * rowStep) / span, 0.0, 1.0);
-        float localTail = clamp((uScribbleProgress.y - rowIdx * rowStep) / span, 0.0, 1.0);
-
-        float headSweep = mix(-0.08, 1.08, localHead);
-        float tailSweep = mix(-0.08, 1.08, localTail);
-        float drawMask = (1.0 - smoothstep(headSweep - 0.08, headSweep, sUv.x))
-                       * smoothstep(tailSweep, tailSweep + 0.08, sUv.x);
-
-        if (drawMask > 0.002) {
-          vec4 scrA = texture2D(tScribbleCopyA, sUv);
-          vec4 scrB = texture2D(tScribbleCopyB, sUv);
-          vec4 activeScr = mix(scrA, scrB, inkMask) * drawMask;
-          outRgb = outRgb * (1.0 - activeScr.a) + activeScr.rgb;
-        }
-      }
-    }
+    outRgb = compositeBrushSlot(outRgb, tRealMagicA, tRealMagicB, uRealMagicRect, uRealMagicRows, uRealMagicProgress, inkMask, 0.0);
+    outRgb = compositeBrushSlot(outRgb, tTryCtaA, tTryCtaB, uTryCtaRect, uTryCtaRows, uTryCtaProgress, inkMask, 1.1);
+    outRgb = compositeBrushSlot(outRgb, tScribbleCopyA, tScribbleCopyB, uScribbleRect, uScribbleRows, uScribbleProgress, inkMask, 2.2);
 
     return outRgb;
   }
@@ -369,9 +399,20 @@ export class Compositor {
         tFluidDivergence: { value: null },
         tUiClassic: { value: null },
         tUiDiet: { value: null },
+        tRealMagicA: { value: null },
+        tRealMagicB: { value: null },
+        tTryCtaA: { value: null },
+        tTryCtaB: { value: null },
         tScribbleCopyA: { value: null },
         tScribbleCopyB: { value: null },
         uUiEnabled: { value: 0.0 },
+        uBoilRate: { value: 7.5 },
+        uRealMagicRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uRealMagicRows: { value: 1.0 },
+        uRealMagicProgress: { value: new THREE.Vector2(0, 0) },
+        uTryCtaRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uTryCtaRows: { value: 3.0 },
+        uTryCtaProgress: { value: new THREE.Vector2(0, 0) },
         uScribbleRect: { value: new THREE.Vector4(0, 0, 0, 0) },
         uScribbleRows: { value: 4.0 },
         uScribbleProgress: { value: new THREE.Vector2(0, 0) },
@@ -409,7 +450,12 @@ export class Compositor {
     this.material.uniforms.uUiEnabled.value = enabled ? 1.0 : 0.0;
   }
 
-  public setHeroScribbleState(
+  public setHeroBoilRate(rate: number): void {
+    this.material.uniforms.uBoilRate.value = rate;
+  }
+
+  public setHeroBrushSlotState(
+    slot: 0 | 1 | 2,
     texA: THREE.Texture | null,
     texB: THREE.Texture | null,
     rectUv?: readonly [number, number, number, number],
@@ -417,16 +463,23 @@ export class Compositor {
     head?: number,
     tail?: number
   ): void {
-    this.material.uniforms.tScribbleCopyA.value = texA;
-    this.material.uniforms.tScribbleCopyB.value = texB;
+    const [uTexA, uTexB, uRect, uRows, uProg] =
+      slot === 0
+        ? ['tRealMagicA', 'tRealMagicB', 'uRealMagicRect', 'uRealMagicRows', 'uRealMagicProgress']
+        : slot === 1
+          ? ['tTryCtaA', 'tTryCtaB', 'uTryCtaRect', 'uTryCtaRows', 'uTryCtaProgress']
+          : ['tScribbleCopyA', 'tScribbleCopyB', 'uScribbleRect', 'uScribbleRows', 'uScribbleProgress'];
+
+    this.material.uniforms[uTexA].value = texA;
+    this.material.uniforms[uTexB].value = texB;
     if (rectUv) {
-      this.material.uniforms.uScribbleRect.value.set(rectUv[0], rectUv[1], rectUv[2], rectUv[3]);
+      this.material.uniforms[uRect].value.set(rectUv[0], rectUv[1], rectUv[2], rectUv[3]);
     }
     if (rows !== undefined) {
-      this.material.uniforms.uScribbleRows.value = rows;
+      this.material.uniforms[uRows].value = rows;
     }
     if (head !== undefined && tail !== undefined) {
-      this.material.uniforms.uScribbleProgress.value.set(head, tail);
+      this.material.uniforms[uProg].value.set(head, tail);
     }
   }
 

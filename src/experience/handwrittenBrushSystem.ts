@@ -505,11 +505,12 @@ export function drawHandwrittenUppercaseLine(
   for (let ci = 0; ci < clean.length; ci++) {
     const ch = clean[ci];
     const spec = UPPERCASE_GLYPHS[ch] ?? UPPERCASE_GLYPHS[' '];
-    const jitterY = (rng() - 0.5) * heightPx * 0.04;
-    const jitterTilt = (rng() - 0.5) * 0.06; // subtle hand slant rad
-    const jitterScale = 0.96 + rng() * 0.08;
+    const jitterY = (rng() - 0.5) * heightPx * 0.055;
+    const jitterX = (rng() - 0.5) * heightPx * 0.025;
+    const jitterTilt = (rng() - 0.5) * 0.085; // expressive hand slant jitter across boil frames
+    const jitterScale = 0.94 + rng() * 0.11;
     const charW = spec.advance * heightPx;
-    const charCenterX = cursorX + charW * 0.5;
+    const charCenterX = cursorX + charW * 0.5 + jitterX;
     const charCenterY = topY + heightPx * 0.5 + jitterY;
 
     for (let si = 0; si < spec.strokes.length; si++) {
@@ -542,69 +543,36 @@ export function drawHandwrittenUppercaseLine(
 }
 
 /**
- * Hand-crafted expressive cursive brush strokes specifically tailored for
- * the "Real Magic" lockup in normalized box x:[0..1], y:[0..1].
+ * Hand-crafted expressive cursive brush strokes for prefix words ('Real', 'Pure', 'Feel', 'Open')
+ * and shared 'Magic' suffix in normalized box x:[0..1], y:[0..1].
  */
-const REAL_MAGIC_STROKES: ReadonlyArray<BrushStrokeDef> = [
-  // 'R' spine & bowl + kick
-  { pts: [[0.032, 0.74], [0.055, 0.44], [0.078, 0.14]], weight: 1.15, taper: 'calligraphic' },
-  {
-    pts: [
-      [0.056, 0.18],
-      [0.105, 0.11],
-      [0.142, 0.18],
-      [0.126, 0.34],
-      [0.064, 0.43],
-      [0.088, 0.48],
-      [0.116, 0.65],
-      [0.146, 0.75],
-    ],
-    weight: 1.08,
-    taper: 'calligraphic',
-  },
-  // 'e' loop -> 'a' oval -> stem -> 'l' tall ascender loop & tail
-  {
-    pts: [
-      [0.160, 0.59],
-      [0.205, 0.55],
-      [0.222, 0.45],
-      [0.194, 0.42],
-      [0.165, 0.53],
-      [0.175, 0.69],
-      [0.226, 0.69],
-    ],
-    weight: 0.96,
-    taper: 'calligraphic',
-  },
-  // 'a'
-  {
-    pts: [
-      [0.295, 0.46],
-      [0.262, 0.43],
-      [0.240, 0.55],
-      [0.246, 0.69],
-      [0.278, 0.68],
-      [0.300, 0.48],
-      [0.298, 0.66],
-      [0.326, 0.68],
-    ],
-    weight: 0.96,
-    taper: 'calligraphic',
-  },
-  // 'l' tall graceful stem
-  {
-    pts: [
-      [0.346, 0.45],
-      [0.376, 0.16],
-      [0.394, 0.13],
-      [0.378, 0.35],
-      [0.358, 0.64],
-      [0.378, 0.71],
-      [0.415, 0.62],
-    ],
-    weight: 1.00,
-    taper: 'calligraphic',
-  },
+const SCRIPT_WORD_STROKES: Record<'Real', ReadonlyArray<BrushStrokeDef>> = {
+  Real: [
+    { pts: [[0.032, 0.74], [0.055, 0.44], [0.078, 0.14]], weight: 1.15, taper: 'calligraphic' },
+    {
+      pts: [[0.056, 0.18], [0.105, 0.11], [0.142, 0.18], [0.126, 0.34], [0.064, 0.43], [0.088, 0.48], [0.116, 0.65], [0.146, 0.75]],
+      weight: 1.08,
+      taper: 'calligraphic',
+    },
+    {
+      pts: [[0.160, 0.59], [0.205, 0.55], [0.222, 0.45], [0.194, 0.42], [0.165, 0.53], [0.175, 0.69], [0.226, 0.69]],
+      weight: 0.96,
+      taper: 'calligraphic',
+    },
+    {
+      pts: [[0.295, 0.46], [0.262, 0.43], [0.240, 0.55], [0.246, 0.69], [0.278, 0.68], [0.300, 0.48], [0.298, 0.66], [0.326, 0.68]],
+      weight: 0.96,
+      taper: 'calligraphic',
+    },
+    {
+      pts: [[0.346, 0.45], [0.376, 0.16], [0.394, 0.13], [0.378, 0.35], [0.358, 0.64], [0.378, 0.71], [0.415, 0.62]],
+      weight: 1.00,
+      taper: 'calligraphic',
+    },
+  ],
+};
+
+const MAGIC_SUFFIX_STROKES: ReadonlyArray<BrushStrokeDef> = [
   // 'M' expressive upstroke, valley, second peak, downstroke
   {
     pts: [
@@ -680,9 +648,11 @@ const REAL_MAGIC_STROKES: ReadonlyArray<BrushStrokeDef> = [
   },
 ];
 
+export type ScriptPrefixWord = 'Real';
+
 /**
- * Renders "Real Magic" + its dual organic brush underline cleanly into the box
- * using procedural calligraphic & double-pass brush strokes (zero web fonts).
+ * Renders "<Prefix> Magic" + varied dry-brush underline styling into a box
+ * with boil-frame wrist jitter so each frame pops with tactile hand-drawn energy.
  */
 export function drawRealMagicLockup(
   ctx: CanvasRenderingContext2D,
@@ -691,57 +661,109 @@ export function drawRealMagicLockup(
   width: number,
   height: number,
   color: string,
-  seed: number = 1971
+  seed: number = 1971,
+  prefix: ScriptPrefixWord = 'Real',
+  preset: BrushPreset = 'calligraphic',
+  underlineStyle: number = 0
 ): void {
+  const rng = createSeededRng(seed);
   const baseRadius = Math.max(1.3, height * 0.044);
+  const strokes = [...SCRIPT_WORD_STROKES[prefix], ...MAGIC_SUFFIX_STROKES];
 
-  for (let i = 0; i < REAL_MAGIC_STROKES.length; i++) {
-    const s = REAL_MAGIC_STROKES[i];
-    const mapped = s.pts.map(([nx, ny]) => [left + nx * width, top + ny * height] as const);
+  for (let i = 0; i < strokes.length; i++) {
+    const s = strokes[i];
+    const dxJit = (rng() - 0.5) * width * 0.008;
+    const dyJit = (rng() - 0.5) * height * 0.022;
+    const mapped = s.pts.map(
+      ([nx, ny]) => [left + nx * width + dxJit, top + ny * height + dyJit] as const
+    );
     drawBrushPolyline(
       ctx,
       mapped,
       baseRadius * (s.weight ?? 1.0),
       color,
-      'calligraphic',
+      preset,
       seed + i * 47,
-      s.taper ?? 'calligraphic'
+      s.taper ?? (preset === 'calligraphic' ? 'calligraphic' : 'chalk')
     );
   }
 
-  // Primary bold swoosh underline below script baseline
-  const line1: ReadonlyArray<readonly [number, number]> = [
-    [left + 0.02 * width, top + 0.87 * height],
-    [left + 0.34 * width, top + 0.825 * height],
-    [left + 0.69 * width, top + 0.805 * height],
-    [left + 0.99 * width, top + 0.815 * height],
-  ];
-  drawBrushPolyline(
-    ctx,
-    line1,
-    Math.max(1.05, height * 0.025),
-    color,
-    'double-pass',
-    seed + 901,
-    'flare'
-  );
-
-  // Subtle shorter secondary companion swoosh
-  ctx.save();
-  ctx.globalAlpha = 0.78;
-  const line2: ReadonlyArray<readonly [number, number]> = [
-    [left + 0.14 * width, top + 0.94 * height],
-    [left + 0.48 * width, top + 0.895 * height],
-    [left + 0.84 * width, top + 0.885 * height],
-  ];
-  drawBrushPolyline(
-    ctx,
-    line2,
-    Math.max(0.85, height * 0.017),
-    color,
-    'chalk',
-    seed + 955,
-    'flare'
-  );
-  ctx.restore();
+  const uStyle = ((underlineStyle % 4) + 4) % 4;
+  if (uStyle === 0 || uStyle === 2) {
+    // Classic sweeping swoosh + trailing companion line
+    drawBrushPolyline(
+      ctx,
+      [
+        [left + 0.02 * width, top + 0.87 * height + (rng() - 0.5) * 2],
+        [left + 0.34 * width, top + 0.825 * height + (rng() - 0.5) * 2],
+        [left + 0.69 * width, top + 0.805 * height + (rng() - 0.5) * 2],
+        [left + 0.99 * width, top + 0.815 * height + (rng() - 0.5) * 2],
+      ],
+      Math.max(1.05, height * 0.025),
+      color,
+      uStyle === 0 ? 'double-pass' : 'chalk',
+      seed + 901,
+      'flare'
+    );
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    drawBrushPolyline(
+      ctx,
+      [
+        [left + 0.14 * width, top + 0.94 * height],
+        [left + 0.48 * width, top + 0.895 * height],
+        [left + 0.84 * width, top + 0.885 * height],
+      ],
+      Math.max(0.85, height * 0.017),
+      color,
+      'chalk',
+      seed + 955,
+      'flare'
+    );
+    ctx.restore();
+  } else if (uStyle === 1) {
+    // Whipped double-stroke energy underscore
+    drawBrushPolyline(
+      ctx,
+      [
+        [left + 0.03 * width, top + 0.86 * height],
+        [left + 0.52 * width, top + 0.81 * height],
+        [left + 0.98 * width, top + 0.82 * height],
+      ],
+      Math.max(1.15, height * 0.026),
+      color,
+      'dry-grit',
+      seed + 911,
+      'flare'
+    );
+    drawBrushPolyline(
+      ctx,
+      [
+        [left + 0.22 * width, top + 0.92 * height],
+        [left + 0.64 * width, top + 0.89 * height],
+        [left + 0.94 * width, top + 0.94 * height],
+      ],
+      Math.max(0.9, height * 0.019),
+      color,
+      'calligraphic',
+      seed + 921,
+      'chalk'
+    );
+  } else {
+    // Bold single wave swoosh + expressive terminal accent ticks
+    drawBrushPolyline(
+      ctx,
+      [
+        [left + 0.04 * width, top + 0.88 * height],
+        [left + 0.30 * width, top + 0.82 * height],
+        [left + 0.66 * width, top + 0.85 * height],
+        [left + 0.96 * width, top + 0.80 * height],
+      ],
+      Math.max(1.2, height * 0.027),
+      color,
+      'double-pass',
+      seed + 931,
+      'flare'
+    );
+  }
 }

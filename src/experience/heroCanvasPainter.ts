@@ -6,6 +6,7 @@ import {
   drawRealMagicLockup,
   measureHandwrittenLineWidth,
   type BrushPreset,
+  type ScriptPrefixWord,
 } from './handwrittenBrushSystem';
 
 export interface HeroPaintTheme {
@@ -57,10 +58,33 @@ export const SCRIBBLE_COPY_VARIATIONS: ReadonlyArray<ScribbledCopyVariation> = [
   { lines: ['TASTE', 'THE', 'FEELING'], preset: 'dry-grit', seed: 404 },
 ];
 
+export interface RealMagicVariation {
+  readonly prefix: ScriptPrefixWord;
+  readonly preset: BrushPreset;
+  readonly underlineStyle: number;
+  readonly seed: number;
+}
+
+export const REAL_MAGIC_VARIATIONS: ReadonlyArray<RealMagicVariation> = [
+  { prefix: 'Real', preset: 'calligraphic', underlineStyle: 0, seed: 1971 },
+];
+
+export const TRY_CTA_VARIATIONS: ReadonlyArray<ScribbledCopyVariation> = [
+  { lines: ['TRY', 'SOMETHING', 'ELSE'], preset: 'chalk', seed: 501 },
+  { lines: ['TASTE', 'THE OTHER', 'SIDE'], preset: 'double-pass', seed: 602 },
+  { lines: ['FLIP', 'YOUR', 'REALITY'], preset: 'dry-grit', seed: 703 },
+  { lines: ['POUR', 'A NEW', 'REALITY'], preset: 'calligraphic', seed: 804 },
+];
+
 export interface BakedScribbleVariation {
   texA: THREE.CanvasTexture;
   texB: THREE.CanvasTexture;
   rows: number;
+}
+
+export interface BakedBrushSlotSet {
+  rectUv: readonly [number, number, number, number];
+  variations: BakedScribbleVariation[];
 }
 
 let cachedLogoPath: Path2D | null = null;
@@ -298,60 +322,9 @@ export function paintHeroOverlayToCanvas(
     ctx.restore();
   }
 
-  // 3. Hand-Brushed Script & Calligraphic Elements (Zero font fallback)
-  const brushEls = rootEl.querySelectorAll<HTMLElement>('[data-canvas-brush]');
-  for (const el of brushEls) {
-    const kind = el.dataset.canvasBrush;
-    if (!kind) continue;
-    const rotAncestor = el.closest<HTMLElement>('[data-canvas-rotate]');
-    const geom = getLayoutBoxRelativeToRotate(el, rotAncestor);
-    if (!geom) continue;
-
-    ctx.save();
-    ctx.translate(geom.cx, geom.cy);
-    if (geom.rotDeg !== 0) {
-      ctx.rotate((geom.rotDeg * Math.PI) / 180);
-    }
-    ctx.translate(geom.dx, geom.dy);
-
-    if (kind === 'real-magic') {
-      drawRealMagicLockup(
-        ctx,
-        -geom.w * 0.5,
-        -geom.h * 0.5,
-        geom.w,
-        geom.h,
-        theme.scriptColor,
-        1971
-      );
-    } else if (kind === 'try-something-else') {
-      const rawLines = (el.dataset.brushLines || 'TRY|SOMETHING|ELSE').split('|');
-      const count = Math.max(1, rawLines.length);
-      const lineStep = geom.h / count;
-      const letterH = lineStep * 0.72;
-      for (let li = 0; li < count; li++) {
-        const lineW = measureHandwrittenLineWidth(rawLines[li], letterH, 0.11);
-        const startX = -lineW * 0.5;
-        const topY = -geom.h * 0.5 + li * lineStep + (lineStep - letterH) * 0.5;
-        drawHandwrittenUppercaseLine(
-          ctx,
-          rawLines[li],
-          startX,
-          topY,
-          letterH,
-          theme.inkPrimary,
-          li % 2 === 0 ? 'chalk' : 'dry-grit',
-          2026 + li * 137,
-          0.062,
-          0.11
-        );
-      }
-    }
-
-    ctx.restore();
-  }
-
-  // 4. Crisp Typographic Text Runs (Display, Nav, Eyebrow, Subcopy, Counters)
+  // 3. Crisp Typographic Text Runs (Display, Nav, Eyebrow, Subcopy, Counters)
+  // Note: Hand-brushed slots (Real Magic, Try Something Else, Scribble Quote Block) are baked into
+  // animated 3-frame boil atlases in build*Variations() so they boil and draw-in independently.
   const textEls = rootEl.querySelectorAll<HTMLElement>('[data-canvas-text]');
   for (const el of textEls) {
     const text = el.textContent ?? '';
@@ -388,6 +361,60 @@ export function paintHeroOverlayToCanvas(
   ctx.restore();
 }
 
+const BOIL_FRAMES = 3;
+
+function bakeBoilAtlasTexture(
+  width: number,
+  height: number,
+  dpr: number,
+  drawFrame: (ctx: CanvasRenderingContext2D, boilIdx: number) => void
+): THREE.CanvasTexture {
+  const pixelW = Math.max(1, Math.ceil(width * dpr));
+  const pixelH = Math.max(1, Math.ceil(height * dpr));
+  const canvas = document.createElement('canvas');
+  canvas.width = pixelW;
+  canvas.height = pixelH * BOIL_FRAMES;
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, pixelW, pixelH * BOIL_FRAMES);
+    for (let boil = 0; boil < BOIL_FRAMES; boil++) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, boil * pixelH);
+      ctx.beginPath();
+      ctx.rect(0, 0, width, height);
+      ctx.clip();
+      drawFrame(ctx, boil);
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.premultiplyAlpha = true;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function rectToWebGlUv(
+  boxLeft: number,
+  boxTop: number,
+  boxW: number,
+  boxH: number,
+  viewportW: number,
+  viewportH: number
+): readonly [number, number, number, number] {
+  return [
+    boxLeft / viewportW,
+    1.0 - (boxTop + boxH) / viewportH,
+    boxW / viewportW,
+    boxH / viewportH,
+  ] as const;
+}
+
 function drawScribbleCardCanvas(
   spec: ScribbledCopyVariation,
   letterHeightPx: number,
@@ -397,16 +424,7 @@ function drawScribbleCardCanvas(
   dpr: number,
   color: string
 ): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.ceil(width * dpr));
-  canvas.height = Math.max(1, Math.ceil(height * dpr));
-
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
+  return bakeBoilAtlasTexture(width, height, dpr, (ctx, boil) => {
     ctx.translate(width * 0.5, height * 0.5);
     ctx.rotate((-7 * Math.PI) / 180);
 
@@ -418,15 +436,17 @@ function drawScribbleCardCanvas(
     }
     const startX = -maxW * 0.5;
     const startY = -(totalTextH + 14) * 0.5;
+    const frameSeed = seed + boil * 997;
 
     for (let i = 0; i < lines.length; i++) {
-      // Alternate primary preset with subtle secondary brush nuance on alternating rows
       const rowPreset: BrushPreset =
-        i === 1 && preset === 'chalk'
+        boil === 1 && preset === 'chalk'
           ? 'double-pass'
-          : i === 1 && preset === 'dry-grit'
+          : boil === 2 && preset === 'dry-grit'
             ? 'chalk'
-            : preset;
+            : i === 1 && preset === 'chalk'
+              ? 'double-pass'
+              : preset;
       drawHandwrittenUppercaseLine(
         ctx,
         lines[i],
@@ -435,13 +455,12 @@ function drawScribbleCardCanvas(
         letterHeightPx,
         color,
         rowPreset,
-        seed + i * 211,
+        frameSeed + i * 211,
         0.062,
         0.11
       );
     }
 
-    // Hand-brushed double underline flick directly below final line
     const tickY = startY + totalTextH + 5;
     drawBrushPolyline(
       ctx,
@@ -453,7 +472,7 @@ function drawScribbleCardCanvas(
       Math.max(1.15, letterHeightPx * 0.052),
       color,
       preset,
-      seed + 777,
+      frameSeed + 777,
       'flare'
     );
 
@@ -468,37 +487,155 @@ function drawScribbleCardCanvas(
       Math.max(0.95, letterHeightPx * 0.040),
       color,
       'chalk',
-      seed + 888,
+      frameSeed + 888,
       'flare'
     );
+  });
+}
 
-    ctx.restore();
+/**
+ * Pre-renders 4 expressive cursive variations for the "Real Magic" slot, each
+ * with a 3-frame vertical boil atlas so brush & underline textures jiggle alive.
+ */
+export function buildRealMagicVariations(
+  anchorEl: HTMLElement,
+  viewportW: number,
+  viewportH: number,
+  dpr: number
+): BakedBrushSlotSet | null {
+  const geom = getLayoutBoxRelativeToRotate(anchorEl, anchorEl);
+  if (!geom || viewportW <= 0 || viewportH <= 0) return null;
+
+  const boxW = geom.w * 1.18;
+  const boxH = geom.h * 1.24;
+  const boxLeft = geom.cx - boxW * 0.5;
+  const boxTop = geom.cy - boxH * 0.5;
+  const rotRad = (geom.rotDeg * Math.PI) / 180;
+
+  const variations: BakedScribbleVariation[] = REAL_MAGIC_VARIATIONS.map((spec) => {
+    const drawVariant = (color: string) =>
+      bakeBoilAtlasTexture(boxW, boxH, dpr, (ctx, boil) => {
+        ctx.translate(boxW * 0.5, boxH * 0.5);
+        ctx.rotate(rotRad);
+        const frameSeed = spec.seed + boil * 997;
+        const boilPreset: BrushPreset =
+          boil === 2 && spec.preset === 'calligraphic' ? 'double-pass' : spec.preset;
+        drawRealMagicLockup(
+          ctx,
+          -geom.w * 0.5,
+          -geom.h * 0.5,
+          geom.w,
+          geom.h,
+          color,
+          frameSeed,
+          spec.prefix,
+          boilPreset,
+          spec.underlineStyle
+        );
+      });
+
+    return {
+      texA: drawVariant(CLASSIC_PAINT_THEME.scriptColor),
+      texB: drawVariant(DIET_PAINT_THEME.scriptColor),
+      rows: 1,
+    };
+  });
+
+  return {
+    rectUv: rectToWebGlUv(boxLeft, boxTop, boxW, boxH, viewportW, viewportH),
+    variations,
+  };
+}
+
+/**
+ * Pre-renders 4 energetic variations for the top-right action slot
+ * ("TRY SOMETHING ELSE", "TASTE THE OTHER SIDE", "FLIP YOUR REALITY", "POUR A NEW REALITY")
+ * with 3-frame boil jitter textures.
+ */
+export function buildTryCtaVariations(
+  anchorEl: HTMLElement,
+  firstLines: ReadonlyArray<string>,
+  viewportW: number,
+  viewportH: number,
+  dpr: number
+): BakedBrushSlotSet | null {
+  const geom = getLayoutBoxRelativeToRotate(anchorEl, anchorEl);
+  if (!geom || viewportW <= 0 || viewportH <= 0) return null;
+
+  const list: ReadonlyArray<ScribbledCopyVariation> = [
+    { ...TRY_CTA_VARIATIONS[0], lines: firstLines },
+    ...TRY_CTA_VARIATIONS.slice(1),
+  ];
+
+  const count = Math.max(1, firstLines.length);
+  const lineStep = geom.h / count;
+  const letterH = lineStep * 0.72;
+  let maxW = geom.w;
+  for (const spec of list) {
+    for (const line of spec.lines) {
+      maxW = Math.max(maxW, measureHandwrittenLineWidth(line, letterH, 0.11));
+    }
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.premultiplyAlpha = true;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
+  const boxW = Math.max(geom.w * 1.24, maxW * 1.22);
+  const boxH = geom.h * 1.28;
+  const boxLeft = geom.cx - boxW * 0.5;
+  const boxTop = geom.cy - boxH * 0.5;
+  const rotRad = (geom.rotDeg * Math.PI) / 180;
+
+  const variations: BakedScribbleVariation[] = list.map((spec) => {
+    const drawVariant = (color: string) =>
+      bakeBoilAtlasTexture(boxW, boxH, dpr, (ctx, boil) => {
+        ctx.translate(boxW * 0.5, boxH * 0.5);
+        ctx.rotate(rotRad);
+        const frameSeed = spec.seed + boil * 997;
+        const n = Math.max(1, spec.lines.length);
+        const step = geom.h / n;
+        const lH = step * 0.72;
+        for (let li = 0; li < n; li++) {
+          const lineW = measureHandwrittenLineWidth(spec.lines[li], lH, 0.11);
+          const startX = -lineW * 0.5;
+          const topY = -geom.h * 0.5 + li * step + (step - lH) * 0.5;
+          const p: BrushPreset =
+            boil === 1 ? 'double-pass' : li % 2 === 0 ? spec.preset : 'dry-grit';
+          drawHandwrittenUppercaseLine(
+            ctx,
+            spec.lines[li],
+            startX,
+            topY,
+            lH,
+            color,
+            p,
+            frameSeed + li * 137,
+            0.062,
+            0.11
+          );
+        }
+      });
+
+    return {
+      texA: drawVariant(CLASSIC_PAINT_THEME.inkPrimary),
+      texB: drawVariant(DIET_PAINT_THEME.inkPrimary),
+      rows: spec.lines.length,
+    };
+  });
+
+  return {
+    rectUv: rectToWebGlUv(boxLeft, boxTop, boxW, boxH, viewportW, viewportH),
+    variations,
+  };
 }
 
 /**
  * Pre-renders all 4 scribbled copy variations in Classic white & Diet charcoal
- * into GPU CanvasTextures with distinct brush-stroke presets ('chalk', 'calligraphic',
- * 'double-pass', 'dry-grit') matching ScribbleAccentSystem.
+ * into 3-frame vertical boil atlases so cycling every ~3.6s includes live chalk jitter.
  */
 export function buildScribbleCopyVariations(
   anchorEl: HTMLElement,
   viewportW: number,
   viewportH: number,
   dpr: number
-): {
-  rectUv: readonly [number, number, number, number];
-  variations: BakedScribbleVariation[];
-} | null {
+): BakedBrushSlotSet | null {
   const rect = anchorEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0 || viewportW <= 0 || viewportH <= 0) {
     return null;
@@ -521,12 +658,6 @@ export function buildScribbleCopyVariations(
   const boxH = Math.max(rect.height * 1.45, lineHeightPx * 4.5 + 36);
   const boxLeft = rect.left + rect.width * 0.5 - boxW * 0.5;
   const boxTop = rect.top + rect.height * 0.5 - boxH * 0.5;
-
-  // WebGL UV y=0 is bottom of viewport
-  const u0 = boxLeft / viewportW;
-  const v0Bottom = 1.0 - (boxTop + boxH) / viewportH;
-  const uw = boxW / viewportW;
-  const vh = boxH / viewportH;
 
   const variations: BakedScribbleVariation[] = SCRIBBLE_COPY_VARIATIONS.map((spec) => ({
     texA: drawScribbleCardCanvas(
@@ -551,7 +682,7 @@ export function buildScribbleCopyVariations(
   }));
 
   return {
-    rectUv: [u0, v0Bottom, uw, vh] as const,
+    rectUv: rectToWebGlUv(boxLeft, boxTop, boxW, boxH, viewportW, viewportH),
     variations,
   };
 }
