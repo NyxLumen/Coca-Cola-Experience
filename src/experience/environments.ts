@@ -158,7 +158,8 @@ export function updateStudioAtmosphere(
  * - Seamless wall-to-floor blending (NO separate desk/platform color blocks)
  */
 export function createCycloramaTexture(reality: RealityId): THREE.CanvasTexture {
-  const size = 2048;
+  // 1024x1024 smooth studio cove gradients; film grain is applied on GPU in CYCLORAMA_FRAGMENT_SHADER
+  const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -224,17 +225,6 @@ export function createCycloramaTexture(reality: RealityId): THREE.CanvasTexture 
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, size, size);
 
-      // 6. Subtle tactile organic micro-noise (eliminates 8-bit banding, gives velvet print texture)
-      const imgData = ctx.getImageData(0, 0, size, size);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const noise = (Math.random() - 0.5) * 4.5;
-        data[i] = Math.max(0, Math.min(255, data[i] + noise));
-        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise * 0.2));
-        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise * 0.2));
-      }
-      ctx.putImageData(imgData, 0, 0);
-
     } else if (reality === 'diet') {
       // =======================================================================
       // REALITY B: SOPHISTICATED PLATINUM SILVER (MATCHING ARCHITECTURE TO CLASSIC)
@@ -290,17 +280,6 @@ export function createCycloramaTexture(reality: RealityId): THREE.CanvasTexture 
       vignetteGrad.addColorStop(1.0, 'rgba(22, 25, 30, 0.45)');
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, size, size);
-
-      // 6. Subtle tactile organic micro-noise (identical noise scale and amplitude as Classic)
-      const imgData = ctx.getImageData(0, 0, size, size);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const noise = (Math.random() - 0.5) * 4.5;
-        data[i] = Math.max(0, Math.min(255, data[i] + noise));
-        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise));
-        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise));
-      }
-      ctx.putImageData(imgData, 0, 0);
     } else {
       // =======================================================================
       // REALITY C: DEEP OBSIDIAN CARBON-BLACK STUDIO FOR COCA-COLA ZERO SUGAR
@@ -345,16 +324,6 @@ export function createCycloramaTexture(reality: RealityId): THREE.CanvasTexture 
       vignetteGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.92)');
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, size, size);
-
-      const imgData = ctx.getImageData(0, 0, size, size);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const noise = (Math.random() - 0.5) * 3.0;
-        data[i] = Math.max(0, Math.min(255, data[i] + noise));
-        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise));
-        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise));
-      }
-      ctx.putImageData(imgData, 0, 0);
     }
   }
 
@@ -464,7 +433,7 @@ export function createCausticGlowMesh(reality: RealityId): THREE.Mesh {
  * and micro-dithering. Used as fallback/scene background.
  */
 export function createStudioBackgroundTexture(reality: RealityId): THREE.CanvasTexture {
-  const size = 1024;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;

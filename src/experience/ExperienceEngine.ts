@@ -334,10 +334,15 @@ export class ExperienceEngine {
 
   private async initPipeline(): Promise<void> {
     const startTime = performance.now();
+    const yieldFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-    // Generate Dedicated Campaign PMREM Studio Environments
+    // Generate Dedicated Campaign PMREM Studio Environments (yield frames so loading animation stays smooth)
     this.envTextureA = createStudioEnvironmentMap(this.renderer, 'classic');
+    await yieldFrame();
+    if (this.isDestroyed) return;
     this.envTextureB = createStudioEnvironmentMap(this.renderer, 'diet');
+    await yieldFrame();
+    if (this.isDestroyed) return;
     this.envTextureC = createStudioEnvironmentMap(this.renderer, 'zero');
 
     try {
@@ -354,6 +359,8 @@ export class ExperienceEngine {
         assets.texturesA,
         this.envTextureA
       );
+      await yieldFrame();
+      if (this.isDestroyed) return;
 
       // Instantiate Reality B (Diet Coke) with High-Clarity Cool Metallic Reflections
       this.realityB = new RealityB(
@@ -361,6 +368,8 @@ export class ExperienceEngine {
         assets.texturesB,
         this.envTextureB
       );
+      await yieldFrame();
+      if (this.isDestroyed) return;
 
       // Instantiate Reality C (Coke Zero Sugar) with High-Contrast Dark Obsidian Reflections
       this.realityC = new RealityC(

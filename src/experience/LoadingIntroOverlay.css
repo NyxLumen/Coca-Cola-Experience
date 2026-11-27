@@ -13,46 +13,80 @@
   pointer-events: none;
 }
 
-.loading-intro-logo {
+.loading-intro-stage {
+  position: relative;
   inline-size: clamp(7.5rem, 11.5dvw, 10.5rem);
-  block-size: auto;
-  display: block;
   opacity: 1;
   transition: opacity 200ms ease-out;
+  will-change: opacity;
 }
 
-.loading-intro-overlay--revealing .loading-intro-logo {
+.loading-intro-overlay--revealing .loading-intro-stage {
   opacity: 0;
 }
 
-.loading-intro-write-mask {
-  fill: none;
-  stroke: #ffffff;
-  stroke-width: 118;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1000 1000;
-  stroke-dashoffset: 1000;
-  animation: coca-write-red-white 1.5s ease-in-out infinite;
+.loading-intro-logo {
+  inline-size: 100%;
+  block-size: auto;
+  display: block;
 }
 
-@keyframes coca-write-red-white {
+.loading-intro-logo--white {
+  color: #ffffff;
+}
+
+.loading-intro-logo--red {
+  color: #f40009;
+}
+
+/* 100% GPU-composited transform wipe + counter-transform so the red logo stays pixel-locked */
+.loading-intro-wipe {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+  animation: coca-wipe-window 1.35s ease-in-out infinite;
+}
+
+.loading-intro-wipe-inner {
+  inline-size: 100%;
+  block-size: 100%;
+  will-change: transform;
+  animation: coca-wipe-counter 1.35s ease-in-out infinite;
+}
+
+@keyframes coca-wipe-window {
   0% {
-    stroke-dashoffset: 1000;
+    transform: translate3d(-102%, 0, 0);
   }
   44%,
   50% {
-    stroke-dashoffset: 0;
+    transform: translate3d(0%, 0, 0);
   }
   94%,
   100% {
-    stroke-dashoffset: -1000;
+    transform: translate3d(102%, 0, 0);
+  }
+}
+
+@keyframes coca-wipe-counter {
+  0% {
+    transform: translate3d(102%, 0, 0);
+  }
+  44%,
+  50% {
+    transform: translate3d(0%, 0, 0);
+  }
+  94%,
+  100% {
+    transform: translate3d(-102%, 0, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading-intro-write-mask {
-    stroke-dashoffset: 0;
+  .loading-intro-wipe,
+  .loading-intro-wipe-inner {
     animation: none;
+    transform: translate3d(0, 0, 0);
   }
 }
