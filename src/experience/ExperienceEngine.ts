@@ -18,6 +18,37 @@ import type { ExperienceConfig, ExperienceTelemetry, TextureTier, TransitionStat
 
 const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.10, 4.95);
 
+export type RealityId = 'classic' | 'diet';
+export const REALITY_CYCLE: ReadonlyArray<RealityId> = ['classic', 'diet'];
+
+const ZIGZAG_CYCLE_INTERVAL_SEC = 10.0;
+const ZIGZAG_SWEEP_DURATION_SEC = 1.05;
+const ZIGZAG_FILL_START_SEC = 0.94;
+const ZIGZAG_HANDOFF_SEC = 1.55;
+const ZIGZAG_WAYPOINTS: ReadonlyArray<readonly [number, number]> = [
+  [0.0, 0.96],
+  [1.0, 0.68],
+  [0.0, 0.34],
+  [1.0, 0.04],
+];
+const ZIGZAG_EDGE_FILL_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0.0, 0.0],
+  [0.5, 0.0],
+  [1.0, 1.0],
+  [0.5, 1.0],
+  [0.0, 0.66],
+  [1.0, 0.34],
+  [0.5, 0.5],
+];
+
+interface ZigzagTransitionState {
+  targetReality: RealityId;
+  elapsedSec: number;
+  prevX: number;
+  prevY: number;
+  edgeFillIndex: number;
+}
+
 export class ExperienceEngine {
   public container: HTMLElement;
   public renderer: THREE.WebGLRenderer;
@@ -75,6 +106,11 @@ export class ExperienceEngine {
   private pendingUiDiet: THREE.Texture | null = null;
   private pendingUiEnabled: boolean = false;
   private pendingBoilRate: number = 7.5;
+  private baseReality: RealityId = 'classic';
+  private autoCycleEnabled: boolean = true;
+  private cycleTimerSec: number = 0.0;
+  private zigzagTransition: ZigzagTransitionState | null = null;
+  private baseRealityListeners: Array<(reality: RealityId) => void> = [];
   private pendingBrushSlots: Array<{
     texA: THREE.Texture | null;
     texB: THREE.Texture | null;
@@ -386,6 +422,7 @@ export class ExperienceEngine {
     this.compositor.setHeroUiTextures(this.pendingUiClassic, this.pendingUiDiet);
     this.compositor.setHeroUiEnabled(this.pendingUiEnabled);
     this.compositor.setHeroBoilRate(this.pendingBoilRate);
+    this.compositor.setBaseReality(this.baseReality);
     for (let i = 0; i < 3; i++) {
       const s = this.pendingBrushSlots[i];
       this.compositor.setHeroBrushSlotState(
@@ -502,6 +539,128 @@ export class ExperienceEngine {
     this.compositor?.setHeroBrushSlotState(slot, texA, texB, rectUv, rows, head, tail);
   }
 
+  public getBaseReality(): RealityId {
+    return this.baseReality;
+  }
+
+  public onBaseRealityChange(callback: (reality: RealityId) => void): () => void {
+    this.baseRealityListeners.push(callback);
+    return () => {
+      this.baseRealityListeners = this.baseRealityListeners.filter((cb) => cb !== callback);
+    };
+  }
+
+  public setAutoCycleEnabled(enabled: boolean): void {
+    this.autoCycleEnabled = enabled;
+    if (!enabled) {
+      this.cycleTimerSec = 0;
+    }
+  }
+
+  /**
+   * Launches the sweeping 3-step top-to-bottom zigzag fluid transition into the
+   * next reality in the cycle (or an explicit target if specified), then atomically
+   * hands off the base scene with zero visual flash.
+   */
+  public triggerCyclicTransition(targetReality?: RealityId): boolean {
+    if (this.isDestroyed || !this.isReady) return false;
+    if (this.zigzagTransition) return false;
+
+    const currentIdx = REALITY_CYCLE.indexOf(this.baseReality);
+    const nextReality =
+      targetReality ?? REALITY_CYCLE[(currentIdx + 1) % REALITY_CYCLE.length];
+    if (nextReality === this.baseReality) return false;
+
+    this.cycleTimerSec = 0;
+    this.zigzagTransition = {
+      targetReality: nextReality,
+      elapsedSec: 0,
+      prevX: ZIGZAG_WAYPOINTS[0][0],
+      prevY: ZIGZAG_WAYPOINTS[0][1],
+      edgeFillIndex: 0,
+    };
+    this.scribbleSystem?.notifyBurst(0.5, 0.72);
+    return true;
+  }
+
+  private sampleZigzagPoint(tNorm: number): readonly [number, number] {
+    const segCount = ZIGZAG_WAYPOINTS.length - 1;
+    const scaled = Math.max(0, Math.min(1, tNorm)) * segCount;
+    const segIdx = Math.min(segCount - 1, Math.floor(scaled));
+    const localT = scaled - segIdx;
+    const [x0, y0] = ZIGZAG_WAYPOINTS[segIdx];
+    const [x1, y1] = ZIGZAG_WAYPOINTS[segIdx + 1];
+    return [x0 + (x1 - x0) * localT, y0 + (y1 - y0) * localT];
+  }
+
+  private updateCyclicTransition(deltaSec: number, mode: ExperienceConfig['mode']): void {
+    if (!this.isReady || mode !== 'fluid-composite') return;
+
+    if (!this.zigzagTransition) {
+      if (this.autoCycleEnabled) {
+        this.cycleTimerSec += deltaSec;
+        if (this.cycleTimerSec >= ZIGZAG_CYCLE_INTERVAL_SEC) {
+          this.triggerCyclicTransition();
+        }
+      }
+      return;
+    }
+
+    const anim = this.zigzagTransition;
+    anim.elapsedSec += deltaSec;
+
+    if (anim.elapsedSec <= ZIGZAG_SWEEP_DURATION_SEC && this.fluidSimulation) {
+      const progress = anim.elapsedSec / ZIGZAG_SWEEP_DURATION_SEC;
+      const [curX, curY] = this.sampleZigzagPoint(progress);
+      const dx = curX - anim.prevX;
+      const dy = curY - anim.prevY;
+      anim.prevX = curX;
+      anim.prevY = curY;
+
+      // Dense, wide overlapping splats along edge-to-edge 3-step zigzag (static trail: no shrinkage)
+      const subSteps = 4;
+      const splatRadius = 0.036;
+      const splatColor = new THREE.Color(2.2, 2.2, 2.2);
+      for (let s = 1; s <= subSteps; s++) {
+        const f = s / subSteps;
+        const px = curX - dx * (1 - f);
+        const py = curY - dy * (1 - f);
+        this.fluidSimulation.addSplat(px, py, dx * 260.0, dy * 260.0, splatColor, splatRadius);
+      }
+    }
+
+    // Swell actual physical fluid into all corners/edges so 100% of the screen fills with zero gaps
+    if (anim.elapsedSec >= ZIGZAG_FILL_START_SEC && this.fluidSimulation) {
+      const fillT = Math.min(
+        1,
+        (anim.elapsedSec - ZIGZAG_FILL_START_SEC) /
+          Math.max(0.05, ZIGZAG_HANDOFF_SEC - ZIGZAG_FILL_START_SEC - 0.08)
+      );
+      const targetIdx = Math.ceil(fillT * ZIGZAG_EDGE_FILL_POINTS.length);
+      const edgeColor = new THREE.Color(2.6, 2.6, 2.6);
+      while (anim.edgeFillIndex < targetIdx && anim.edgeFillIndex < ZIGZAG_EDGE_FILL_POINTS.length) {
+        const [ex, ey] = ZIGZAG_EDGE_FILL_POINTS[anim.edgeFillIndex];
+        this.fluidSimulation.addSplat(ex, ey, (0.5 - ex) * 18.0, (0.5 - ey) * 18.0, edgeColor, 0.14);
+        anim.edgeFillIndex++;
+      }
+    }
+
+    if (anim.elapsedSec >= ZIGZAG_HANDOFF_SEC) {
+      // Atomic handoff: 100% of screen is already covered by physical fluid of targetReality
+      this.baseReality = anim.targetReality;
+      this.compositor?.setBaseReality(this.baseReality);
+      this.compositor?.setCycleFill(0.0);
+      this.fluidSimulation?.clearFields();
+      this.transitionChoreographer.reset();
+      this.zigzagTransition = null;
+      this.cycleTimerSec = 0;
+
+      for (const cb of this.baseRealityListeners) {
+        cb(this.baseReality);
+      }
+    }
+  }
+
   public getTransitionState(): TransitionState {
     return this.transitionChoreographer.getState();
   }
@@ -600,9 +759,13 @@ export class ExperienceEngine {
         this.realityB.wetFloor.updateTime(this.elapsedSec);
       }
 
-      // Step GPU Fluid Simulation (only active when fluid transition or diagnostic modes require it)
+      // Advance 10-second autonomous cyclic 3-step zigzag portal transition
+      this.updateCyclicTransition(deltaSec, currentMode);
+
+      // Step GPU Fluid Simulation (hold densityDissipation = 1.0 during zigzag so trail stays static & never shrinks)
       if (this.fluidSimulation && currentMode !== 'reality-a' && currentMode !== 'reality-b') {
-        this.fluidSimulation.step(Math.min(delta * 0.001, 0.033));
+        const dissipationOverride = this.zigzagTransition ? 1.0 : undefined;
+        this.fluidSimulation.step(Math.min(delta * 0.001, 0.033), dissipationOverride);
       }
 
       // Update deterministic transition choreography state and hysteresis

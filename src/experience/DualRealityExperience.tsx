@@ -41,7 +41,8 @@ export function DualRealityExperience({
   const [showHud, setShowHud] = useState<boolean>(debugMode);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
   const [fluidCoverage, setFluidCoverage] = useState<number>(0);
-  const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
+  const [baseReality, setBaseReality] = useState<'classic' | 'diet'>('classic');
+  const [activeBeat, setActiveBeat] = useState<0 | 1>(0);
 
   // Phase 2C Revised Compositor Tunables (Refraction Removed)
   const [chromaticAberration, setChromaticAberration] = useState<number>(DEFAULT_COMPOSITOR_CONFIG.chromaticAberration);
@@ -108,6 +109,11 @@ export function DualRealityExperience({
     const unsubscribeTransition = engine.onTransitionChange((state) => {
       setFluidCoverage(state.coverage);
     });
+    const unsubscribeBaseReality = engine.onBaseRealityChange((reality) => {
+      setBaseReality(reality);
+      setActiveBeat(reality === 'diet' ? 1 : 0);
+    });
+    engine.setAutoCycleEnabled(!debugMode);
 
     engineRef.current = engine;
     setEngineInstance(engine);
@@ -163,8 +169,14 @@ export function DualRealityExperience({
         socket as Parameters<ExperienceEngine['triggerScribble']>[1]
       );
 
+    (window as unknown as {
+      __TRIGGER_CYCLIC_TRANSITION__: (target?: 'classic' | 'diet') => boolean;
+    }).__TRIGGER_CYCLIC_TRANSITION__ = (target?: 'classic' | 'diet') =>
+      engine.triggerCyclicTransition(target);
+
     return () => {
       unsubscribeTransition();
+      unsubscribeBaseReality();
       engine.dispose();
       engineRef.current = null;
       setEngineInstance(null);
@@ -173,8 +185,9 @@ export function DualRealityExperience({
       delete (window as unknown as { __INJECT_FLUID_SPLAT__?: unknown }).__INJECT_FLUID_SPLAT__;
       delete (window as unknown as { __GET_TRANSITION_STATE__?: unknown }).__GET_TRANSITION_STATE__;
       delete (window as unknown as { __TRIGGER_SCRIBBLE__?: unknown }).__TRIGGER_SCRIBBLE__;
+      delete (window as unknown as { __TRIGGER_CYCLIC_TRANSITION__?: unknown }).__TRIGGER_CYCLIC_TRANSITION__;
     };
-  }, []);
+  }, [debugMode]);
 
   // Sync state changes to engine
   const updateConfig = useCallback((patch: Partial<ExperienceConfig>) => {
@@ -246,35 +259,34 @@ export function DualRealityExperience({
   }, [debugMode]);
 
   const handleSelectBeat = useCallback(
-    (beat: 0 | 1 | 2) => {
-      setActiveBeat(beat);
-      if (beat === 0) {
+    (beat: 0 | 1) => {
+      if (mode !== 'fluid-composite') {
         updateConfig({ mode: 'fluid-composite' });
-      } else if (beat === 1) {
-        updateConfig({ mode: 'reality-b' });
-      } else {
-        updateConfig({ mode: 'reality-a' });
+      }
+      const targetReality = beat === 1 ? 'diet' : 'classic';
+      if (targetReality !== baseReality) {
+        engineRef.current?.triggerCyclicTransition(targetReality);
       }
     },
-    [updateConfig]
+    [baseReality, mode, updateConfig]
   );
 
   const handleTryMe = useCallback(() => {
-    const nextBeat: 0 | 1 =
-      mode === 'reality-b' || (mode === 'fluid-composite' && fluidCoverage >= 0.62) ? 0 : 1;
-    handleSelectBeat(nextBeat);
-  }, [fluidCoverage, handleSelectBeat, mode]);
+    if (mode !== 'fluid-composite') {
+      updateConfig({ mode: 'fluid-composite' });
+    }
+    engineRef.current?.triggerCyclicTransition();
+  }, [mode, updateConfig]);
 
-  // Only flip global editorial typography to dark Diet Coke ink when Diet Coke covers the stage (>= 62% fluid or explicit Diet mode),
-  // keeping left crimson typography high-contrast during partial right-side fluid splashes.
+  // Reflect cyclic base reality + high manual fluid coverage so keyboard focus rings & accessibility match visible stage
   const effectiveDominantReality: 'classic' | 'diet' =
-    mode === 'reality-b'
-      ? 'diet'
-      : mode === 'reality-a'
+    baseReality === 'classic'
+      ? fluidCoverage >= 0.62
+        ? 'diet'
+        : 'classic'
+      : fluidCoverage >= 0.62
         ? 'classic'
-        : fluidCoverage >= 0.62
-          ? 'diet'
-          : 'classic';
+        : 'diet';
 
   return (
     <div className="dual-reality-container">

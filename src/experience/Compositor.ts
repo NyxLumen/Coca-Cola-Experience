@@ -38,6 +38,8 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D tScribbleCopyB;
   uniform float uUiEnabled;
   uniform float uBoilRate;
+  uniform float uBaseReality;
+  uniform float uCycleFill;
   uniform vec4 uRealMagicRect;
   uniform float uRealMagicRows;
   uniform vec2 uRealMagicProgress;
@@ -339,13 +341,19 @@ const COMPOSITOR_FRAGMENT_SHADER = /* glsl */ `
       return;
     }
 
-    // Mode 0: Primary Clean Fluid-Driven Transition Composite
-    // C = mix(RealityA, RealityB, RevealMask) + subtle meniscus specular rim
+    // Mode 0: Primary Cyclic Fluid-Driven Transition Composite
+    // C = mix(BaseReality, NextReality, RevealMask) + subtle meniscus specular rim
     float clampedMask = clamp(mask, 0.0, 1.0);
-    vec4 composite = mix(colA, colB, clampedMask);
+    float isDietBase = step(0.5, uBaseReality);
+    vec4 baseCol = mix(colA, colB, isDietBase);
+    vec4 portalCol = mix(colB, colA, isDietBase);
+
+    vec4 composite = mix(baseCol, portalCol, clampedMask);
     float meniscusRim = activeBoundary * (0.35 + 0.65 * smoothstep(0.0, 25.0, speed)) * 0.085;
     composite.rgb += vec3(0.92, 0.96, 1.0) * meniscusRim;
-    composite.rgb = applyDualUi(composite.rgb, clampedMask);
+
+    float effectiveRealityMask = mix(clampedMask, 1.0 - clampedMask, isDietBase);
+    composite.rgb = applyDualUi(composite.rgb, effectiveRealityMask);
     gl_FragColor = composite;
   }
 `;
@@ -407,6 +415,8 @@ export class Compositor {
         tScribbleCopyB: { value: null },
         uUiEnabled: { value: 0.0 },
         uBoilRate: { value: 7.5 },
+        uBaseReality: { value: 0.0 },
+        uCycleFill: { value: 0.0 },
         uRealMagicRect: { value: new THREE.Vector4(0, 0, 0, 0) },
         uRealMagicRows: { value: 1.0 },
         uRealMagicProgress: { value: new THREE.Vector2(0, 0) },
@@ -452,6 +462,14 @@ export class Compositor {
 
   public setHeroBoilRate(rate: number): void {
     this.material.uniforms.uBoilRate.value = rate;
+  }
+
+  public setBaseReality(reality: 'classic' | 'diet'): void {
+    this.material.uniforms.uBaseReality.value = reality === 'diet' ? 1.0 : 0.0;
+  }
+
+  public setCycleFill(fill: number): void {
+    this.material.uniforms.uCycleFill.value = Math.max(0.0, Math.min(1.0, fill));
   }
 
   public setHeroBrushSlotState(

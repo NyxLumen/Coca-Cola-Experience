@@ -106,15 +106,15 @@ function easeInOutCubic(t: number): number {
 export interface HeroEditorialOverlayProps {
   engine: ExperienceEngine | null;
   dominantReality: 'classic' | 'diet';
-  activeBeat: 0 | 1 | 2;
-  onSelectBeat: (beat: 0 | 1 | 2) => void;
+  activeBeat: 0 | 1;
+  onSelectBeat: (beat: 0 | 1) => void;
   onTryMe: () => void;
 }
 
 interface MirrorChromeProps {
   copy: LocaleCopy;
   realityVariant: 'classic' | 'diet';
-  activeBeat: 0 | 1 | 2;
+  activeBeat: 0 | 1;
   activeNav: NavSection | null;
   exploreHovered: boolean;
   locale: LocaleCode;
@@ -129,7 +129,7 @@ function HeroMirrorLayer({
   locale,
 }: MirrorChromeProps) {
   const isDiet = realityVariant === 'diet';
-  const formattedSlide = `0${activeBeat + 1} / 03`;
+  const formattedSlide = `0${activeBeat + 1} / 02`;
 
   return (
     <div
@@ -239,7 +239,7 @@ function HeroMirrorLayer({
             {formattedSlide}
           </span>
           <div className="hero-dashes">
-            {([0, 1, 2] as const).map((idx) => (
+            {([0, 1] as const).map((idx) => (
               <div key={idx} className="hero-dash-btn">
                 <span
                   className="hero-dash-line"
@@ -252,7 +252,7 @@ function HeroMirrorLayer({
         </div>
         <div className="hero-dots-group">
           <div className="hero-dots">
-            {([0, 1, 2] as const).map((idx) => (
+            {([0, 1] as const).map((idx) => (
               <div key={idx} className="hero-dot-btn">
                 <span
                   className="hero-dot-circle"
@@ -562,7 +562,7 @@ export function HeroEditorialOverlay({
     };
   }, [disposeBrushSlots, engine]);
 
-  const formattedSlide = `0${activeBeat + 1} / 03`;
+  const formattedSlide = `0${activeBeat + 1} / 02`;
 
   return (
     <>
@@ -738,18 +738,16 @@ export function HeroEditorialOverlay({
           <footer className="hero-footer-bar">
             <div className="hero-progress-group">
               <span className="hero-counter">{formattedSlide}</span>
-              <div className="hero-dashes" role="group" aria-label="Reality presets">
-                {([0, 1, 2] as const).map((idx) => (
+              <div className="hero-dashes" role="group" aria-label="Reality cycle">
+                {([0, 1] as const).map((idx) => (
                   <button
                     key={idx}
                     type="button"
                     className="hero-dash-btn"
                     aria-label={
                       idx === 0
-                        ? 'Interactive Dual-Reality Fluid Mode'
-                        : idx === 1
-                          ? 'Diet Coke Edition'
-                          : 'Coca-Cola Original Edition'
+                        ? 'Cycle via fluid portal to Coca-Cola Original'
+                        : 'Cycle via fluid portal to Diet Coke'
                     }
                     aria-current={activeBeat === idx ? 'true' : undefined}
                     onClick={() => onSelectBeat(idx)}
@@ -762,12 +760,12 @@ export function HeroEditorialOverlay({
 
             <div className="hero-dots-group">
               <div className="hero-dots" role="group" aria-label="Pagination dots">
-                {([0, 1, 2] as const).map((idx) => (
+                {([0, 1] as const).map((idx) => (
                   <button
                     key={idx}
                     type="button"
                     className="hero-dot-btn"
-                    aria-label={`View slide 0${idx + 1}`}
+                    aria-label={`Cycle to reality 0${idx + 1}`}
                     aria-current={activeBeat === idx ? 'true' : undefined}
                     onClick={() => onSelectBeat(idx)}
                   >
@@ -843,8 +841,8 @@ export function HeroEditorialOverlay({
                     <>
                       <h2 className="hero-drawer-section-title">Choose Your Reality</h2>
                       <p className="hero-drawer-copy">
-                        Move or swipe across the canvas to peel between Coca-Cola Original and Diet
-                        Coke inside one shared physical world, or jump directly below.
+                        Swipe anywhere to reveal the next reality through live fluid physics, or
+                        trigger a cyclic 3-step portal wave below.
                       </p>
                       <div className="hero-drawer-cards">
                         <button
@@ -855,9 +853,9 @@ export function HeroEditorialOverlay({
                             closeDrawer();
                           }}
                         >
-                          <div className="hero-drawer-card-title">01 — Fluid Interactive Stage</div>
+                          <div className="hero-drawer-card-title">01 — Coca-Cola Original</div>
                           <div className="hero-drawer-card-meta">
-                            Original Taste foreground with live Diet Coke portal swipe
+                            Crimson silk world with Diet Coke fluid portal
                           </div>
                         </button>
                         <button
@@ -870,20 +868,7 @@ export function HeroEditorialOverlay({
                         >
                           <div className="hero-drawer-card-title">02 — Diet Coke</div>
                           <div className="hero-drawer-card-meta">
-                            Same refreshment, less sugar in matte platinum studio
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          className="hero-drawer-card"
-                          onClick={() => {
-                            onSelectBeat(2);
-                            closeDrawer();
-                          }}
-                        >
-                          <div className="hero-drawer-card-title">03 — Coca-Cola Original</div>
-                          <div className="hero-drawer-card-meta">
-                            Signature deep crimson silk stage
+                            Matte platinum silver world with Coca-Cola fluid portal
                           </div>
                         </button>
                       </div>

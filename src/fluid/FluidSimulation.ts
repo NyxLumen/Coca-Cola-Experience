@@ -224,7 +224,7 @@ export class FluidSimulation {
     this.renderer.render(this.quadScene, this.quadCamera);
   }
 
-  public step(dt: number = 0.016): void {
+  public step(dt: number = 0.016, densityDissipationOverride?: number): void {
     if (this.isDestroyed) return;
     const boundedDt = Math.min(dt, 0.033);
 
@@ -420,7 +420,8 @@ export class FluidSimulation {
     this.advectionMat.uniforms.tSource.value = this.density.read.texture;
     this.advectionMat.uniforms.uTexelSize.value.set(1 / this.dyeWidth, 1 / this.dyeHeight);
     this.advectionMat.uniforms.uDt.value = boundedDt;
-    this.advectionMat.uniforms.uDissipation.value = this.config.densityDissipation;
+    this.advectionMat.uniforms.uDissipation.value =
+      densityDissipationOverride ?? this.config.densityDissipation;
     this.renderPass(this.advectionMat, this.density.write);
     this.density.swap();
   }
@@ -582,6 +583,37 @@ export class FluidSimulation {
   public onPointerUp(): void {
     this.pointer.isDown = false;
     this.pointer.isMoving = false;
+  }
+
+  /**
+   * Atomically zeroes density, velocity, and pending splats on cyclic reality handoff
+   * so the next portal begins from a clean canvas with zero visual flash.
+   */
+  public clearFields(): void {
+    if (this.isDestroyed) return;
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = true;
+
+    for (const rt of [
+      this.density.read,
+      this.density.write,
+      this.velocity.read,
+      this.velocity.write,
+      this.pressure.read,
+      this.pressure.write,
+      this.divergence,
+    ]) {
+      this.renderer.setRenderTarget(rt);
+      this.renderer.clearColor();
+    }
+
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.autoClear = prevAutoClear;
+    this.splatQueue = [];
+    this.idleTrail = [];
+    this.idleTime = 0;
+    this.lastCycleIndex = -1;
   }
 
   public renderDebug(

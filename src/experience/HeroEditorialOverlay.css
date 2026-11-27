@@ -383,7 +383,7 @@
 .hero-scribble-anchor {
   pointer-events: none;
   position: absolute;
-  inset-inline-start: 69.5%;
+  inset-inline-start: 74%;
   inset-block-start: 59.5%;
   font-family: var(--font-script);
   font-weight: 700;
@@ -651,7 +651,7 @@
   }
 
   .hero-scribble-anchor {
-    inset-inline-start: 71%;
+    inset-inline-start: 74.5%;
     inset-block-start: 60%;
   }
 }
