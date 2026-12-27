@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { PRODUCTS, PRODUCT_ORDER } from './data/products';
-import { AssetValidationViewer } from './viewer/AssetValidationViewer';
 import { DualRealityExperience } from './experience/DualRealityExperience';
 import './App.css';
+
+const AssetValidationViewer = lazy(() =>
+  import('./viewer/AssetValidationViewer').then((m) => ({ default: m.AssetValidationViewer }))
+);
 
 export type AppViewMode = 'experience' | 'debug' | 'viewer' | 'phase0';
 
@@ -39,7 +42,11 @@ export default function App() {
   }
 
   if (viewMode === 'viewer') {
-    return <AssetValidationViewer onBack={() => setViewMode('experience')} />;
+    return (
+      <Suspense fallback={null}>
+        <AssetValidationViewer onBack={() => setViewMode('experience')} />
+      </Suspense>
+    );
   }
 
   return (
