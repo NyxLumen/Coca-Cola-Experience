@@ -275,12 +275,8 @@ export function paintHeroOverlayToCanvas(
       ctx.stroke();
       ctx.restore();
     } else if (kind === 'dash') {
-      const active = el.dataset.canvasActive === 'true';
-      const lineH = active ? 2 : 1;
-      ctx.save();
-      ctx.fillStyle = active ? theme.inkPrimary : theme.inkFaint;
-      ctx.fillRect(rect.left, rect.top + (rect.height - lineH) * 0.5, rect.width, lineH);
-      ctx.restore();
+      // Rendered directly as a live 60fps DOM progress bar in HeroEditorialOverlay so it fills smoothly without GPU texture re-uploads.
+      continue;
     } else if (kind === 'dot') {
       const active = el.dataset.canvasActive === 'true';
       const cx = rect.left + rect.width * 0.5;

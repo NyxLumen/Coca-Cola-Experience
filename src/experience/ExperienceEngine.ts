@@ -28,6 +28,31 @@ export { REALITY_CYCLE, type RealityId };
 
 const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.10, 4.95);
 
+function getResponsiveCameraPose(width: number, height: number): {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+} {
+  const aspect = height > 0 ? width / height : 16 / 9;
+  if (aspect < 0.85) {
+    // Portrait phone: pull camera back and lift can into upper-middle stage so hero copy breathes below it
+    const t = Math.max(0, Math.min(1, (0.85 - aspect) / 0.42));
+    return {
+      position: new THREE.Vector3(0, 0.12 - t * 0.14, 5.25 + t * 1.85),
+      target: new THREE.Vector3(0, -0.55 - t * 0.45, 0),
+    };
+  }
+  if (aspect < 1.15) {
+    return {
+      position: new THREE.Vector3(0, 0.10, 5.25),
+      target: new THREE.Vector3(0, -0.08, 0),
+    };
+  }
+  return {
+    position: DEFAULT_CAMERA_POSITION.clone(),
+    target: new THREE.Vector3(0, 0, 0),
+  };
+}
+
 const ZIGZAG_CYCLE_INTERVAL_SEC = 12.0;
 const ZIGZAG_SWEEP_DURATION_SEC = 1.05;
 const ZIGZAG_FILL_START_SEC = 0.94;
@@ -184,8 +209,9 @@ export class ExperienceEngine {
     this.container.appendChild(this.renderer.domElement);
 
     // 2. Single Shared Camera (38 deg vertical FOV, pulled back for spacious studio framing)
+    const initialPose = getResponsiveCameraPose(width, height);
     this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 50);
-    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
+    this.camera.position.copy(initialPose.position);
     // Camera observes both Layer 0 (Commercial Product) and Layer 1 (Stage & Cyclorama)
     this.camera.layers.enable(1);
 
@@ -194,8 +220,8 @@ export class ExperienceEngine {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     this.controls.minDistance = 1.4;
-    this.controls.maxDistance = 7.5;
-    this.controls.target.set(0, 0, 0);
+    this.controls.maxDistance = 8.5;
+    this.controls.target.copy(initialPose.target);
     this.controls.addEventListener('change', () => {
       this.shadowNeedsUpdate = true;
     });
@@ -470,6 +496,12 @@ export class ExperienceEngine {
     return REALITY_CYCLE[(idx + 1) % REALITY_CYCLE.length];
   }
 
+  public getCycleProgress(): number {
+    if (this.zigzagTransition) return 1;
+    if (!this.autoCycleEnabled) return 0;
+    return Math.max(0, Math.min(1, this.cycleTimerSec / ZIGZAG_CYCLE_INTERVAL_SEC));
+  }
+
   private getEffectiveBaseForMode(mode: ExperienceConfig['mode']): RealityId {
     if (mode === 'reality-a') return 'classic';
     if (mode === 'reality-b') return 'diet';
@@ -581,9 +613,12 @@ export class ExperienceEngine {
   }
 
   public resetCamera(): void {
-    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
-    this.camera.lookAt(0, 0, 0);
-    this.controls.target.set(0, 0, 0);
+    const width = this.container.clientWidth || window.innerWidth;
+    const height = this.container.clientHeight || window.innerHeight;
+    const pose = getResponsiveCameraPose(width, height);
+    this.camera.position.copy(pose.position);
+    this.camera.lookAt(pose.target);
+    this.controls.target.copy(pose.target);
     this.controls.update();
     this.shadowNeedsUpdate = true;
   }
@@ -845,6 +880,12 @@ export class ExperienceEngine {
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (this.config.cameraLocked) {
+      const pose = getResponsiveCameraPose(width, height);
+      this.camera.position.copy(pose.position);
+      this.controls.target.copy(pose.target);
+      this.controls.update();
+    }
 
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);

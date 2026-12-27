@@ -321,7 +321,7 @@ export function HeroEditorialOverlay({
   const [compositorUiReady, setCompositorUiReady] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
 
-  const drawerRef = useRef<HTMLDialogElement>(null);
+  const dashFillRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const langPopoverRef = useRef<HTMLDivElement>(null);
   const liveRootRef = useRef<HTMLDivElement>(null);
   const mirrorRefs = useRef<Record<RealityId, HTMLDivElement | null>>({
@@ -370,28 +370,22 @@ export function HeroEditorialOverlay({
   const openDrawerSection = (section: NavSection) => {
     setActiveSection(section);
     setDrawerOpen(true);
-    const dialog = drawerRef.current;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
   };
 
-  const closeDrawer = () => {
+  const closeDrawer = useCallback(() => {
     setDrawerOpen(false);
-    const dialog = drawerRef.current;
-    if (dialog?.open) {
-      dialog.close();
-    }
-  };
+  }, []);
 
   useEffect(() => {
-    const dialog = drawerRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => setDrawerOpen(false);
-    dialog.addEventListener('close', handleClose);
-    return () => dialog.removeEventListener('close', handleClose);
-  }, []);
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [closeDrawer, drawerOpen]);
 
   const selectLocale = (nextLocale: LocaleCode) => {
     setLocale(nextLocale);
@@ -585,6 +579,21 @@ export function HeroEditorialOverlay({
         engine.setHeroBrushSlotState(cfg.slot, item.texByReality, baked.rectUv, item.rows, head, tail);
       }
 
+      // Drive the active bottom-left progress bar smoothly (only active section lights up)
+      const progress = engine.getCycleProgress();
+      for (let i = 0; i < 3; i++) {
+        const fillEl = dashFillRefs.current[i];
+        if (!fillEl) continue;
+        const val = i === activeBeat ? progress : 0;
+        if (val === 0) {
+          fillEl.style.transitionDuration = '0ms, 480ms';
+          fillEl.style.width = '0%';
+        } else {
+          fillEl.style.transitionDuration = '160ms, 480ms';
+          fillEl.style.width = `${val * 100}%`;
+        }
+      }
+
       if (!reducedMotion) {
         rafId = requestAnimationFrame(tick);
       }
@@ -594,7 +603,7 @@ export function HeroEditorialOverlay({
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [engine]);
+  }, [activeBeat, engine]);
 
   // Dispose GPU textures cleanly on unmount
   useEffect(() => {
@@ -817,7 +826,15 @@ export function HeroEditorialOverlay({
                     aria-current={activeBeat === idx ? 'true' : undefined}
                     onClick={() => onSelectBeat(idx)}
                   >
-                    <span className="hero-dash-line" aria-hidden="true" />
+                    <span className="hero-dash-line" aria-hidden="true">
+                      <span
+                        ref={(el) => {
+                          dashFillRefs.current[idx] = el;
+                        }}
+                        className="hero-dash-fill"
+                        style={{ width: '0%' }}
+                      />
+                    </span>
                   </button>
                 ))}
               </div>
@@ -864,90 +881,113 @@ export function HeroEditorialOverlay({
           ))}
         </div>
 
-        {/* Top-Layer Modal Navigation & Story Drawer */}
-        <dialog
+        {/* Slide-Over Navigation Drawer (always mounted for simple, zero-jump CSS open/close) */}
+        <div
           id={drawerId}
-          ref={drawerRef}
           className="hero-drawer"
+          data-reality={dominantReality}
+          data-open={drawerOpen ? 'true' : 'false'}
+          role="dialog"
+          aria-modal="true"
+          aria-hidden={!drawerOpen}
+          inert={!drawerOpen}
           aria-label="Coca-Cola navigation drawer"
-          onClick={(e) => {
-            if (
-              e.target === drawerRef.current ||
-              (e.target as HTMLElement).classList.contains('hero-drawer-layout')
-            ) {
-              closeDrawer();
-            }
-          }}
         >
+          <div className="hero-drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div className="hero-drawer-layout">
             <aside className="hero-drawer-sheet">
               <div>
                 <div className="hero-drawer-top">
-                  <span className="hero-drawer-eyebrow">
-                    {activeSection === 'products'
-                      ? copy.navProducts
-                      : activeSection === 'story'
-                        ? copy.navStory
-                        : copy.navSustainability}
-                  </span>
+                  <CocaColaLogo className="hero-drawer-logo" />
                   <button
                     type="button"
                     className="hero-drawer-close"
                     onClick={closeDrawer}
-                    autoFocus
+                    aria-label="Close menu"
                   >
                     Close
                   </button>
                 </div>
 
+                <div className="hero-drawer-tabs" role="tablist" aria-label="Menu sections">
+                  {(['products', 'story', 'sustainability'] as const).map((section) => {
+                    const label =
+                      section === 'products'
+                        ? copy.navProducts
+                        : section === 'story'
+                          ? copy.navStory
+                          : copy.navSustainability;
+                    const selected = activeSection === section;
+                    return (
+                      <button
+                        key={section}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        className={`hero-drawer-tab ${selected ? 'is-active' : ''}`}
+                        onClick={() => setActiveSection(section)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="hero-drawer-body">
                   {activeSection === 'products' && (
                     <>
-                      <h2 className="hero-drawer-section-title">Choose Your Reality</h2>
-                      <p className="hero-drawer-copy">
-                        Swipe anywhere to reveal the next reality through live fluid physics, or
-                        trigger a cyclic 3-step portal wave below.
-                      </p>
+                      <h2 className="hero-drawer-section-title">Realities</h2>
                       <div className="hero-drawer-cards">
-                        <button
-                          type="button"
-                          className="hero-drawer-card"
-                          onClick={() => {
-                            onSelectBeat(0);
-                            closeDrawer();
-                          }}
-                        >
-                          <div className="hero-drawer-card-title">01 — Coca-Cola Original</div>
-                          <div className="hero-drawer-card-meta">
-                            Crimson silk world with Diet Coke fluid portal
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          className="hero-drawer-card"
-                          onClick={() => {
-                            onSelectBeat(1);
-                            closeDrawer();
-                          }}
-                        >
-                          <div className="hero-drawer-card-title">02 — Diet Coke</div>
-                          <div className="hero-drawer-card-meta">
-                            Matte platinum silver world with Zero Sugar fluid portal
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          className="hero-drawer-card"
-                          onClick={() => {
-                            onSelectBeat(2);
-                            closeDrawer();
-                          }}
-                        >
-                          <div className="hero-drawer-card-title">03 — Coca-Cola Zero Sugar</div>
-                          <div className="hero-drawer-card-meta">
-                            Obsidian dark world with crimson accents &amp; Original Coke portal
-                          </div>
-                        </button>
+                        {([
+                          {
+                            beat: 0 as const,
+                            id: 'classic' as const,
+                            index: '01',
+                            title: 'Coca-Cola Original',
+                            swatch: '#d60012',
+                          },
+                          {
+                            beat: 1 as const,
+                            id: 'diet' as const,
+                            index: '02',
+                            title: 'Diet Coke',
+                            swatch: '#d8dde6',
+                          },
+                          {
+                            beat: 2 as const,
+                            id: 'zero' as const,
+                            index: '03',
+                            title: 'Coca-Cola Zero Sugar',
+                            swatch: '#f40009',
+                          },
+                        ]).map((item) => {
+                          const isActive = dominantReality === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`hero-drawer-card ${isActive ? 'is-active' : ''}`}
+                              aria-current={isActive ? 'true' : undefined}
+                              onClick={() => {
+                                onSelectBeat(item.beat);
+                                closeDrawer();
+                              }}
+                            >
+                              <div className="hero-drawer-card-head">
+                                <span
+                                  className="hero-drawer-swatch"
+                                  style={{ backgroundColor: item.swatch }}
+                                  aria-hidden="true"
+                                />
+                                <span className="hero-drawer-card-index">{item.index}</span>
+                                <span className="hero-drawer-card-title">{item.title}</span>
+                                {isActive && (
+                                  <span className="hero-drawer-active-badge">Active</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
                     </>
                   )}
@@ -977,7 +1017,7 @@ export function HeroEditorialOverlay({
               <div className="hero-drawer-footer">Coca-Cola Continuous 3D Experience</div>
             </aside>
           </div>
-        </dialog>
+        </div>
       </div>
 
       {/* Hidden measurement mirrors placed after live DOM so interactive selectors always resolve cleanly */}
