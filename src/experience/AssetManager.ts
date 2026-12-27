@@ -22,6 +22,39 @@ export interface LoadedAssets {
   };
 }
 
+interface NetworkInfoLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/**
+ * Picks an optimal texture tier (1k / 2k / 4k) from effective viewport pixels,
+ * device connection hints, and optional WebGL MAX_TEXTURE_SIZE limit.
+ */
+export function resolveAdaptiveTextureTier(maxTextureSize?: number): TextureTier {
+  if (typeof window === 'undefined') return '2k';
+
+  const nav = navigator as Navigator & { connection?: NetworkInfoLike };
+  const conn = nav.connection;
+  if (conn?.saveData) return '1k';
+  if (
+    conn?.effectiveType === 'slow-2g' ||
+    conn?.effectiveType === '2g' ||
+    conn?.effectiveType === '3g'
+  ) {
+    return '1k';
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const effectivePx = Math.max(window.innerWidth, window.innerHeight) * dpr;
+
+  if (effectivePx < 1200) return '1k';
+  if (effectivePx >= 2800 && (maxTextureSize === undefined || maxTextureSize >= 4096)) {
+    return '4k';
+  }
+  return '2k';
+}
+
 export class AssetManager {
   private gltfLoader: GLTFLoader;
   private textureLoader: THREE.TextureLoader;
@@ -101,18 +134,10 @@ export class AssetManager {
   }
 
   public loadProductTextures(product: RealityId, tier: TextureTier) {
-    if (tier === '4k') {
-      return {
-        diffuse: this.getTexture(`/textures/4k/coke_${product}_diffuse_4k.png`, true),
-        normal: this.getTexture('/textures/4k/coke_normal_4k.png', false),
-        metallicRoughness: this.getTexture(`/textures/4k/coke_${product}_metallic_roughness_4k.png`, false),
-      };
-    }
-
     return {
       diffuse: this.getTexture(`/textures/${tier}/coke_${product}_diffuse_${tier}.webp`, true),
       normal: this.getTexture(`/textures/${tier}/coke_normal_${tier}.webp`, false),
-      metallicRoughness: this.getTexture(`/textures/${tier}/coke_${product}_metallic_roughness_${tier}.png`, false),
+      metallicRoughness: this.getTexture(`/textures/${tier}/coke_metallic_roughness_${tier}.webp`, false),
     };
   }
 

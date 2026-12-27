@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { ExperienceEngine } from './ExperienceEngine';
+import { resolveAdaptiveTextureTier } from './AssetManager';
 import { DEFAULT_COMPOSITOR_CONFIG } from './Compositor';
 import { HeroEditorialOverlay } from './HeroEditorialOverlay';
 import { LoadingIntroOverlay } from './LoadingIntroOverlay';
@@ -35,7 +36,7 @@ export function DualRealityExperience({
   const [splitPosition, setSplitPosition] = useState<number>(0.5);
   const [feather, setFeather] = useState<number>(0.05);
   const [organicScale, setOrganicScale] = useState<number>(4.0);
-  const [textureTier, setTextureTier] = useState<TextureTier>('2k');
+  const [textureTier, setTextureTier] = useState<TextureTier>(() => resolveAdaptiveTextureTier());
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [autoRotateSpeed, setAutoRotateSpeed] = useState<number>(0.55);
   const [exposure, setExposure] = useState<number>(1.05);

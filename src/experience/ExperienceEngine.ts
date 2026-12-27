@@ -346,6 +346,10 @@ export class ExperienceEngine {
     this.envTextureC = createStudioEnvironmentMap(this.renderer, 'zero');
 
     try {
+      const maxTex = this.renderer.capabilities.maxTextureSize;
+      if (this.config.textureTier === '4k' && maxTex < 4096) {
+        this.config.textureTier = '2k';
+      }
       const assets = await this.assetManager.loadAll(this.config.textureTier);
       if (this.isDestroyed) return;
 

@@ -380,21 +380,12 @@ export function AssetValidationViewer({ onBack }: AssetValidationViewerProps) {
     let maskTex: THREE.Texture | null = null;
 
     const prodName = product === 'original' ? 'classic' : product;
+    const tier = textureTier;
 
-    if (textureTier === '4k') {
-      // 4K Original Source Textures
-      diffuseTex = getTexture(`/textures/4k/coke_${prodName}_diffuse_4k.png`, true);
-      normalTex = disableNormalMap ? null : getTexture(`/textures/4k/coke_normal_4k.png`, false);
-      mrTex = disableRoughnessMap ? null : getTexture(`/textures/4k/coke_${prodName}_metallic_roughness_4k.png`, false);
-      maskTex = getTexture(`/textures/4k/coke_metallic_mask_4k.png`, false);
-    } else {
-      // 2K or 1K Optimized WebP Textures
-      const tier = textureTier;
-      diffuseTex = getTexture(`/textures/${tier}/coke_${prodName}_diffuse_${tier}.webp`, true);
-      normalTex = disableNormalMap ? null : getTexture(`/textures/${tier}/coke_normal_${tier}.webp`, false);
-      mrTex = disableRoughnessMap ? null : getTexture(`/textures/${tier}/coke_${prodName}_metallic_roughness_${tier}.webp`, false);
-      maskTex = getTexture(`/textures/${tier}/coke_metallic_mask_${tier}.webp`, false);
-    }
+    diffuseTex = getTexture(`/textures/${tier}/coke_${prodName}_diffuse_${tier}.webp`, true);
+    normalTex = disableNormalMap ? null : getTexture(`/textures/${tier}/coke_normal_${tier}.webp`, false);
+    mrTex = disableRoughnessMap ? null : getTexture(`/textures/${tier}/coke_metallic_roughness_${tier}.webp`, false);
+    maskTex = getTexture(`/textures/${tier}/coke_metallic_mask_${tier}.webp`, false);
 
     const setMaterialCleanly = (mat: THREE.Material | THREE.Material[]) => {
       if (Array.isArray(mat)) {
@@ -498,9 +489,7 @@ export function AssetValidationViewer({ onBack }: AssetValidationViewerProps) {
       // Exposed metal lid & chime uses clean unopened stamped aluminum diffuse texture
       const metalDiffuse = (product === 'original')
         ? diffuseTex
-        : (textureTier === '4k'
-            ? getTexture('/textures/4k/coke_classic_diffuse_4k.png', true)
-            : getTexture(`/textures/${textureTier}/coke_classic_diffuse_${textureTier}.webp`, true));
+        : getTexture(`/textures/${textureTier}/coke_classic_diffuse_${textureTier}.webp`, true);
 
       const metalMat = new THREE.MeshStandardMaterial({
         map: metalDiffuse,
